@@ -84,7 +84,8 @@ Warrantline never merges. Accept records the verdict; merge through your normal 
 | `wrrntline gate` | v1.3: CI health gate (doctor + stale + conflicts + task flow); exit 7 on fail; `--init` writes the workflow |
 | `wrrntline harness enable\|init\|build\|diff\|report\|verify\|clean` | Phase H (flag `harness_adapter`, default OFF): one canonical harness in `.baton/harness/` compiled into Claude Code / Codex / Gemini CLI / Cursor / GLM files; import report, secret-scanned builds, conflict-safe, parity-verified (new targets start experimental) |
 | `wrrntline workers` | v1.3: worker reputation from report front matter + ledger outcomes (score = 10·accepted − 5·rejected − 1·verify_fails) |
-| `wrrntline mcp` | Local stdio MCP server with a fixed read-only inspection surface; it inherits the launching user's OS privileges and is not a sandbox |
+| `wrrntline connections list\|enroll\|approve\|revoke` | Inspect MCP client admission and perform locally authenticated, time-bounded read-only trust changes |
+| `wrrntline mcp` | Local stdio MCP server with signed per-client admission and a fixed read-only inspection surface; it inherits the launching user's OS privileges and is not a sandbox |
 | `wrrntline upgrade / migrate` | Reserved for v2 (exits 4) |
 
 ## MCP server
@@ -101,7 +102,20 @@ Any MCP client (Claude Desktop, Cursor, your own agent) can consume the project 
 
 The current MCP implementation exposes a fixed read-only inspection allowlist: `list_tasks`, `get_task`, `status`, `stale`, `conflicts`, `doctor`, `search_events`, `search_files`, `next_task`, `project_done`, `list_workers`, `lease_list`, `gate`, and `growth_summary`. Packet issuance, lease mutation, and verification are not exposed through MCP.
 
-**Important security boundary:** this is a local stdio server, not a sandbox or a remote service. Connected MCP clients inherit the privileges of the OS user running Warrantline. The current implementation enforces a read-only tool surface, but does not yet implement operator-enrolled client credentials, per-client approval, expiry, or revocation. Do not expose it through an unauthenticated network bridge. See [the security model](docs/security-model.md) and the tracked [MCP connection-admission work](https://github.com/isaJrKai/warrantline/issues/29) for the remaining boundary.
+**Admission is default-deny.** The first local launch records a bounded, peer-asserted client observation; it does not grant access. Run authority-changing commands in a trusted local terminal, not an AI-controlled terminal. On supported Linux/macOS terminals, first launch the MCP client once; it will be denied while its peer-asserted identity is recorded. Then create a ledger signing key (once), inspect the connection ID, enroll it, and approve the fixed read-only scope:
+
+```bash
+wrrntline ledger keygen
+wrrntline connections list
+# Replace mcp_<fingerprint> below with the exact connection ID printed above.
+wrrntline connections enroll mcp_<fingerprint> --reason "Known local MCP client"
+wrrntline connections approve mcp_<fingerprint> --reason "Read-only project inspection" --ttl-hours 8
+wrrntline connections list
+```
+
+Credentials are generated once and stored outside the repository in the user's owner-only Warrantline configuration directory; a configured store resolving inside the worktree is rejected. The CLI never prints the plaintext credential. Approval lasts 1–24 hours. Revoke with `wrrntline connections revoke <connection-id> --reason "..."`. The MCP server reads the protected credential locally; no token needs to be pasted into an MCP config or prompt.
+
+**Important security boundaries:** `clientInfo` is peer-asserted metadata, not vendor, model, publisher, or binary attestation. Connection IDs are stable profile keys derived from asserted name/version/protocol, not unique process IDs; same-user instances with identical metadata share admission. Unauthenticated observations are capped at 64 identities / 64 KiB and expire after one hour; denial records are rate-limited. MCP input lines are capped at 1 MiB, responses at 256 KiB, and pending requests at 64. Windows and unsupported platforms remain default-deny for both MCP tool access and operator authority changes until native user-presence and protected-secret providers are separately reviewed. Local stdio still inherits the launching OS user's privileges; it is not a sandbox. Do not expose it through an unauthenticated network bridge. See [the security model](docs/security-model.md).
 
 ## Retrieval (v1.3)
 
