@@ -37,7 +37,7 @@ async function saveMcpClientCredential(repoRoot: string, connectionId: string, t
   const target = mcpCredentialPath(repoRoot, connectionId);
   const temporary = target + '.' + process.pid + '.' + randomBytes(6).toString('hex') + '.tmp';
   try {
-    await writeFile(temporary, token + '\\n', { encoding: 'utf8', mode: 0o600, flag: 'wx' });
+    await writeFile(temporary, token, { encoding: 'utf8', mode: 0o600, flag: 'wx' });
     if (process.platform !== 'win32') await chmod(temporary, 0o600);
     await rename(temporary, target);
   } finally {
