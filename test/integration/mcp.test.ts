@@ -224,7 +224,7 @@ describe('Stage 5: wrrntline mcp (stdio JSON-RPC)', () => {
 
     await setupTask(repoDir, 'T-0001', ['src/**'], [
       { id: 'scope', type: 'diff_scope', allow: ['src/**'] },
-      { id: 'contract', type: 'contract', file: 'README.md', expect: 'either' },
+      { id: 'contract', type: 'contract', file: 'README.md', expect: 'present' },
       { id: 'secrets', type: 'no_secrets' },
     ]);
     execSync(`${cliRunner()} task ready T-0001`, { cwd: repoDir, stdio: 'pipe' });
