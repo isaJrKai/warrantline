@@ -84,7 +84,7 @@ Warrantline never merges. Accept records the verdict; merge through your normal 
 | `wrrntline gate` | v1.3: CI health gate (doctor + stale + conflicts + task flow); exit 7 on fail; `--init` writes the workflow |
 | `wrrntline harness enable\|init\|build\|diff\|report\|verify\|clean` | Phase H (flag `harness_adapter`, default OFF): one canonical harness in `.baton/harness/` compiled into Claude Code / Codex / Gemini CLI / Cursor / GLM files; import report, secret-scanned builds, conflict-safe, parity-verified (new targets start experimental) |
 | `wrrntline workers` | v1.3: worker reputation from report front matter + ledger outcomes (score = 10·accepted − 5·rejected − 1·verify_fails) |
-| `wrrntline mcp` | Local stdio MCP server (inspection tools are read-only; packet/lease tools write state) |
+| `wrrntline mcp` | Local stdio MCP server with a fixed read-only inspection surface; it inherits the launching user's OS privileges and is not a sandbox |
 | `wrrntline upgrade / migrate` | Reserved for v2 (exits 4) |
 
 ## MCP server
@@ -99,9 +99,9 @@ Any MCP client (Claude Desktop, Cursor, your own agent) can consume the project 
 }
 ```
 
-Tools: `list_tasks`, `get_task`, `get_packet`, `status`, `stale`, `conflicts`, `doctor`, `search_events`, plus v1.3: `search_files` (BM25 retrieval), `next_task` (scheduler), `project_done` (DoD gates), `list_workers` (reputation), `lease_take` / `lease_list` / `lease_release` (dispatch), `gate` (CI health), `growth_summary` (v1.5.0 verified-work growth metrics).
+The current MCP implementation exposes a fixed read-only inspection allowlist: `list_tasks`, `get_task`, `status`, `stale`, `conflicts`, `doctor`, `search_events`, `search_files`, `next_task`, `project_done`, `list_workers`, `lease_list`, `gate`, and `growth_summary`. Packet issuance, lease mutation, and verification are not exposed through MCP.
 
-The tool list explicitly marks **14 read-only inspection tools** and **3 state-changing tools**: `get_packet` writes a packet and ledger event; `lease_take` and `lease_release` change lease state and write ledger events. `verify` is deliberately not exposed because it executes untrusted worker code (guard G21). This is a **local stdio server**, not a remote service: every connected MCP client inherits the privileges of the process user. Do not expose it through an unauthenticated network bridge.
+**Important security boundary:** this is a local stdio server, not a sandbox or a remote service. Connected MCP clients inherit the privileges of the OS user running Warrantline. The current implementation enforces a read-only tool surface, but does not yet implement operator-enrolled client credentials, per-client approval, expiry, or revocation. Do not expose it through an unauthenticated network bridge. See [the security model](docs/security-model.md) and the tracked [MCP connection-admission work](https://github.com/isaJrKai/warrantline/issues/29) for the remaining boundary.
 
 ## Retrieval (v1.3)
 
