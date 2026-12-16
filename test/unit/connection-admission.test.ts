@@ -71,6 +71,7 @@ describe('MCP client identity and admission', () => {
     const enrollment = await enrollMcpClient(repo, identity.connectionId, 'Enrolled for controlled integration testing');
     expect(enrollment).not.toHaveProperty('token');
     const storedToken = await readMcpClientCredential(repo, identity);
+    const originalToken = storedToken;
     expect(storedToken).toMatch(/^[A-Za-z0-9_-]{43}$/);
     expect(await readFile(path.join(repo, 'project-memory/ledger.jsonl'), 'utf8')).not.toContain(storedToken);
     expect(formatConnectionInventory(await loadConnectionInventory(repo))).not.toContain(storedToken);
@@ -108,9 +109,21 @@ describe('MCP client identity and admission', () => {
     expect(expiredAdmission.status).toBe(process.platform === 'linux' || process.platform === 'darwin' ? 'EXPIRED' : 'BLOCKED');
 
     await revokeMcpConnection(repo, identity.connectionId, 'Unit test revokes client access');
-    const revoked = await mcpClientAdmission(repo, identity, await readMcpClientCredential(repo, identity));
+    const revoked = await mcpClientAdmission(repo, identity, originalToken);
     expect(revoked.allowed).toBe(false);
     expect(revoked.status).toBe(process.platform === 'linux' || process.platform === 'darwin' ? 'REVOKED' : 'BLOCKED');
+    await expect(approveMcpConnection(repo, identity.connectionId, 'Attempt to revive a revoked credential', 1))
+      .rejects.toThrow(/re-enrolled before approval/);
+    await enrollMcpClient(repo, identity.connectionId, 'Rotate credential after explicit revocation');
+    const rotatedToken = await readMcpClientCredential(repo, identity);
+    expect(rotatedToken).toBeDefined();
+    expect(rotatedToken).not.toBe(originalToken);
+    expect((await loadConnectionInventory(repo)).rows[0]?.status).toBe('ENROLLED');
+    await approveMcpConnection(repo, identity.connectionId, 'Approve newly rotated credential', 1);
+    const oldTokenAdmission = await mcpClientAdmission(repo, identity, originalToken);
+    expect(oldTokenAdmission.allowed).toBe(false);
+    const newTokenAdmission = await mcpClientAdmission(repo, identity, rotatedToken);
+    expect(newTokenAdmission.allowed).toBe(process.platform === 'linux' || process.platform === 'darwin');
   });
 
   it('rate-limits repeated handshakes for the same unverified identity', async () => {
