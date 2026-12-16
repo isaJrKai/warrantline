@@ -97,6 +97,21 @@ describe('run() environment sandbox (v1.3.2 P1)', () => {
     expect(r.stdout.trim()).toBe('deliberate');
   });
 
+  it('env_passthrough cannot re-enable secret-like variables', async () => {
+    const previous = process.env.TORCHPASS_TEST_SECRET;
+    process.env.TORCHPASS_TEST_SECRET = 'must-not-reach-worker';
+    try {
+      const r = await run(['node', '-e', 'process.stdout.write(String(process.env.TORCHPASS_TEST_SECRET === undefined))'], {
+        cwd: os.tmpdir(), timeoutMs: 15000, envPassthrough: ['TORCHPASS_TEST_SECRET'],
+      });
+      expect(r.code).toBe(0);
+      expect(r.stdout.trim()).toBe('true');
+    } finally {
+      if (previous === undefined) delete process.env.TORCHPASS_TEST_SECRET;
+      else process.env.TORCHPASS_TEST_SECRET = previous;
+    }
+  });
+
   it('secret-like vars are dropped even when passed via opts.env', async () => {
     const r = await run(['node', '-e', 'process.stdout.write(String(process.env.TORCHPASS_TEST_SECRET === undefined))'], {
       cwd: os.tmpdir(), timeoutMs: 15000, env: { TORCHPASS_TEST_SECRET: 'nope' },
