@@ -296,6 +296,7 @@ export interface ConnectionInventory {
   rows: ConnectionInventoryRow[];
   integrityIssues: string[];
   observationWarnings?: string[];
+  runtimeAccess: 'available' | 'blocked_unsupported_platform';
 }
 
 function cleanPart(value: unknown, field: string, max: number): string {
@@ -534,7 +535,10 @@ async function loadConnectionInventoryUnlocked(repoRoot: string, nowMs = Date.no
   }
 
   rows.sort((a, b) => a.clientName.localeCompare(b.clientName) || a.connectionId.localeCompare(b.connectionId));
-  return { rows, integrityIssues: issues, observationWarnings };
+  const runtimeAccess = process.platform === 'linux' || process.platform === 'darwin'
+    ? 'available'
+    : 'blocked_unsupported_platform';
+  return { rows, integrityIssues: issues, observationWarnings, runtimeAccess };
 }
 
 export async function loadConnectionInventory(repoRoot: string, nowMs = Date.now()): Promise<ConnectionInventory> {
@@ -561,6 +565,9 @@ async function mcpClientAdmissionUnlocked(
   bearerToken: string | undefined,
   nowMs = Date.now(),
 ): Promise<AdmissionDecision> {
+  if (process.platform !== 'linux' && process.platform !== 'darwin') {
+    return { allowed: false, status: 'BLOCKED', reason: 'MCP admission is unavailable on this platform; native operator approval and protected credential storage are not implemented' };
+  }
   const inventory = await loadConnectionInventoryUnlocked(repoRoot, nowMs);
   if (inventory.integrityIssues.length > 0) {
     return { allowed: false, status: 'SUSPICIOUS', reason: inventory.integrityIssues[0]! };
@@ -729,6 +736,9 @@ export async function revokeMcpConnection(repoRoot: string, connectionId: string
 
 export function formatConnectionInventory(inventory: ConnectionInventory): string {
   const lines = ['ICON  STATUS       CONNECTION ID               CLIENT / VERSION'];
+  if (inventory.runtimeAccess === 'blocked_unsupported_platform') {
+    lines.push('RUNTIME ACCESS: BLOCKED — native operator approval and protected-secret storage are not implemented on this platform.');
+  }
   for (const row of inventory.rows) {
     lines.push(`${row.icon}    ${row.status.padEnd(12)} ${row.connectionId.padEnd(28)} ${row.clientName}/${row.clientVersion}`);
     lines.push(`  Source: peer-asserted clientInfo (not vendor/model attestation); fingerprint ${row.fingerprint.slice(0, 16)}…`);
