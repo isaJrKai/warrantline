@@ -105,7 +105,7 @@ describe('MCP client identity and admission', () => {
     expect(expired.rows[0]?.status).toBe('EXPIRED');
     const expiredAdmission = await mcpClientAdmission(repo, identity, await readMcpClientCredential(repo, identity), future);
     expect(expiredAdmission.allowed).toBe(false);
-    expect(expiredAdmission.status).toBe('EXPIRED');
+    expect(expiredAdmission.status).toBe(process.platform === 'linux' || process.platform === 'darwin' ? 'EXPIRED' : 'BLOCKED');
 
     await revokeMcpConnection(repo, identity.connectionId, 'Unit test revokes client access');
     const revoked = await mcpClientAdmission(repo, identity, await readMcpClientCredential(repo, identity));
@@ -172,8 +172,13 @@ describe('MCP client identity and admission', () => {
     await expect(recordMcpClientSeen(repo, identity)).resolves.toBeUndefined();
     expect(await readFile(path.join(repo, 'project-memory/ledger.jsonl'), 'utf8')).toBe(ledgerBefore);
     const admission = await mcpClientAdmission(repo, identity, await readMcpClientCredential(repo, identity));
-    expect(admission.allowed).toBe(true);
-    expect(admission.status).toBe('APPROVED');
+    if (process.platform === 'linux' || process.platform === 'darwin') {
+      expect(admission.allowed).toBe(true);
+      expect(admission.status).toBe('APPROVED');
+    } else {
+      expect(admission.allowed).toBe(false);
+      expect(admission.status).toBe('BLOCKED');
+    }
   });
 
   it('expires stale unauthenticated observations from the operator inventory', async () => {
@@ -198,8 +203,8 @@ describe('MCP client identity and admission', () => {
     expect(inventory.observationWarnings).toHaveLength(1);
     await expect(recordMcpClientSeen(repo, identity)).resolves.toBeUndefined();
     const admission = await mcpClientAdmission(repo, identity, await readMcpClientCredential(repo, identity));
-    expect(admission.allowed).toBe(true);
-    expect(admission.status).toBe('APPROVED');
+    expect(admission.allowed).toBe(process.platform === 'linux' || process.platform === 'darwin');
+    expect(admission.status).toBe(process.platform === 'linux' || process.platform === 'darwin' ? 'APPROVED' : 'BLOCKED');
   });
 
   it('bounds concurrent unauthenticated handshakes without ledger growth', async () => {
@@ -213,6 +218,16 @@ describe('MCP client identity and admission', () => {
     const cache = JSON.parse(await readFile(path.join(repo, '.baton', 'mcp-observations.json'), 'utf8')) as { observations: unknown[] };
     expect(cache.observations).toHaveLength(64);
     expect((await readFile(path.join(repo, 'project-memory/ledger.jsonl'), 'utf8'))).toBe('');
+  });
+
+  it('fails closed at the admission API on unsupported platforms', async () => {
+    if (process.platform === 'linux' || process.platform === 'darwin') return;
+    const { repo, identity } = await fixture();
+    const decision = await mcpClientAdmission(repo, identity, 'A'.repeat(43));
+    expect(decision.allowed).toBe(false);
+    expect(decision.status).toBe('BLOCKED');
+    expect(decision.reason).toContain('unavailable on this platform');
+    expect((await loadConnectionInventory(repo)).runtimeAccess).toBe('blocked_unsupported_platform');
   });
 
   it('preflights a corrupt observation cache before writing any credential event', async () => {
