@@ -1,5 +1,5 @@
 import { describe, it, expect, afterEach } from 'vitest';
-import { mkdtemp, mkdir, readFile, readdir, rm, stat, writeFile } from 'node:fs/promises';
+import { chmod, mkdtemp, mkdir, readFile, readdir, rm, stat, symlink, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import {
@@ -124,6 +124,21 @@ describe('MCP client identity and admission', () => {
     expect(oldTokenAdmission.allowed).toBe(false);
     const newTokenAdmission = await mcpClientAdmission(repo, identity, rotatedToken);
     expect(newTokenAdmission.allowed).toBe(process.platform === 'linux' || process.platform === 'darwin');
+  });
+
+  it.skipIf(process.platform === 'win32')('rejects a symlinked local MCP credential file', async () => {
+    const { repo, config, identity } = await fixture();
+    await recordMcpClientSeen(repo, identity);
+    await enrollMcpClient(repo, identity.connectionId, 'Symlink rejection test enrollment');
+    const credentialDirectory = path.join(config, 'mcp-clients');
+    const [credentialName] = await readdir(credentialDirectory);
+    const credentialPath = path.join(credentialDirectory, credentialName!);
+    const externalPath = path.join(config, 'external-secret');
+    const token = await readMcpClientCredential(repo, identity);
+    await writeFile(externalPath, token ?? '', { mode: 0o600 });
+    await rm(credentialPath);
+    await symlink(externalPath, credentialPath);
+    await expect(readMcpClientCredential(repo, identity)).rejects.toThrow(/regular, unlinked file/);
   });
 
   it('rate-limits repeated handshakes for the same unverified identity', async () => {
