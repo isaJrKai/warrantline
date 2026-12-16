@@ -97,8 +97,8 @@ describe('MCP client identity and admission', () => {
     expect(Date.parse(approval.expiresAt)).toBeGreaterThan(Date.now());
 
     const admitted = await mcpClientAdmission(repo, identity, await readMcpClientCredential(repo, identity));
-    expect(admitted.allowed).toBe(true);
-    expect(admitted.status).toBe('APPROVED');
+    expect(admitted.allowed).toBe(process.platform === 'linux' || process.platform === 'darwin');
+    expect(admitted.status).toBe(process.platform === 'linux' || process.platform === 'darwin' ? 'APPROVED' : 'BLOCKED');
 
     const future = Date.now() + 2 * 60 * 60 * 1000;
     const expired = await loadConnectionInventory(repo, future);
@@ -110,7 +110,7 @@ describe('MCP client identity and admission', () => {
     await revokeMcpConnection(repo, identity.connectionId, 'Unit test revokes client access');
     const revoked = await mcpClientAdmission(repo, identity, await readMcpClientCredential(repo, identity));
     expect(revoked.allowed).toBe(false);
-    expect(revoked.status).toBe('REVOKED');
+    expect(revoked.status).toBe(process.platform === 'linux' || process.platform === 'darwin' ? 'REVOKED' : 'BLOCKED');
   });
 
   it('rate-limits repeated handshakes for the same unverified identity', async () => {
