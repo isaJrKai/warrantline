@@ -1,0 +1,42 @@
+name: Workspace checks
+
+on:
+  push:
+    branches:
+      - "**"
+    paths:
+      - "apps/workspace/**"
+      - ".github/workflows/workspace.yml"
+  pull_request:
+    branches:
+      - main
+    paths:
+      - "apps/workspace/**"
+      - ".github/workflows/workspace.yml"
+
+permissions:
+  contents: read
+
+jobs:
+  verify-workspace:
+    name: Typecheck, contract tests and production build
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v5
+        with:
+          node-version: "22.22.3"
+      - name: Install workspace dependencies
+        working-directory: apps/workspace
+        run: npm install --no-audit --no-fund
+      - name: Strict Angular typecheck
+        working-directory: apps/workspace
+        run: npm run typecheck
+      - name: Contract tests
+        working-directory: apps/workspace
+        run: npm test
+      - name: Production build
+        working-directory: apps/workspace
+        run: npm run build
