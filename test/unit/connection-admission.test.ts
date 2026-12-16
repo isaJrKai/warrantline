@@ -128,6 +128,20 @@ describe('MCP client identity and admission', () => {
     expect(newTokenAdmission.allowed).toBe(process.platform === 'linux' || process.platform === 'darwin');
   });
 
+  it('refuses a credential store configured inside the repository', async () => {
+    const { repo, identity } = await fixture();
+    const previousConfig = process.env.WRRNTLINE_CONFIG_DIR;
+    const inRepoConfig = path.join(repo, '.baton');
+    await mkdir(path.join(inRepoConfig, 'mcp-clients'), { recursive: true });
+    process.env.WRRNTLINE_CONFIG_DIR = inRepoConfig;
+    try {
+      await expect(readMcpClientCredential(repo, identity)).rejects.toThrow(/outside the repository/);
+    } finally {
+      if (previousConfig === undefined) delete process.env.WRRNTLINE_CONFIG_DIR;
+      else process.env.WRRNTLINE_CONFIG_DIR = previousConfig;
+    }
+  });
+
   it.skipIf(process.platform === 'win32')('rejects a symlinked local MCP credential file', async () => {
     const { repo, config, identity } = await fixture();
     await recordMcpClientSeen(repo, identity);
