@@ -8,9 +8,9 @@ these rules look the way they do.
 ## Development setup
 
 ```bash
-git clone https://github.com/isaJrKai/warrantline.git && cd baton
-npm install          # installs dev deps; prepare hook builds dist/
-npm test             # typecheck + full suite (408 tests as of v1.6.0)
+git clone https://github.com/isaJrKai/warrantline.git && cd warrantline
+npm ci                # installs exact locked dependencies; prepare builds dist/
+npm test             # typecheck + full test suite
 npm run lint         # eslint, --max-warnings 0
 npm run guard:network  # forbids network modules in src/
 npm run guard:cycles   # forbids import cycles in src/
@@ -36,7 +36,17 @@ Node >= 20 (CI matrix: Ubuntu/macOS/Windows x Node 20/22/24).
    history in docs, verdicts, or the changelog.
 6. **Protected strings.** `.baton/` paths, `baton_version: 1`, and the
    `baton:generated|start|end|ci` markers are the on-disk format (frozen for
-   compatibility since the v1.4.0 rename). Do not rename them.
+   compatibility across the v1.8.1 Warrantline rebrand). Do not rename them.
+
+## Mandatory Build–Test–Verify–Improve lifecycle
+
+Every task must start with a defined outcome, constraints, risk, permitted scope and measurable acceptance criteria. Establish a reproducible baseline, compare viable approaches, choose the simplest safe solution, and implement in an isolated work area.
+
+Run the tests required by the risk: static/build, unit/invariant, integration/contract, end-to-end, security/adversarial, concurrency/stress, fault-injection/recovery, compatibility and regression tests where relevant. High- and critical-risk work needs a written test plan and negative tests proving unsafe actions are rejected.
+
+A failed or inconclusive required check blocks acceptance. Preserve the failure, diagnose the root cause, correct the implementation or design, and rerun affected tests plus the required regression suite. Do not weaken tests to manufacture a green build. Passing tests do not replace review of the implementation and the tests themselves.
+
+See [the full engineering doctrine](docs/engineering-doctrine.md) for the complete lifecycle, risk definitions, evidence requirements and self-development safeguards.
 
 ## The worker loop (how changes land)
 
@@ -47,8 +57,9 @@ wrrntline task new → task ready → wrrntline packet
   (hand the packet to an AI worker; worker branches, codes, reports)
 wrrntline report check → wrrntline verify → wrrntline accept
   (verify runs the locked checks locally on a real checkout)
-wrrntline merge   (or reject / escalate)
 ```
+
+Warrantline records the verdict; it never merges. Merge accepted work through your normal GitHub pull-request process.
 
 Human-authored changes are welcome too — but a change that alters verdicts,
 fences, exit codes, or ledger semantics must land with a task ID and a

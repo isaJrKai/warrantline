@@ -4,8 +4,8 @@ Warrantline is distributed as a local-first CLI. The dashboard is generated on t
 
 ## Release path
 
-1. Confirm that the unscoped npm name `wrrntline` is available and that npm will accept it (including its punctuation-similarity rules). Do not publish until this is confirmed.
-2. The first public version must establish the package record before npm can attach a Trusted Publisher. From the reviewed release checkout, run the full preflight and build, then publish the initial `1.8.1` release interactively with the maintainer's npm account and 2FA:
+1. **Completed for the initial release:** the unscoped package name `wrrntline` was confirmed and the public npm package record was established at `1.8.1`.
+2. **Completed bootstrap:** `1.8.1` was published interactively from a reviewed release checkout with the maintainer's npm account and 2FA. These commands are historical bootstrap instructions, not the path for a subsequent release:
    ```bash
    npm install --global "npm@^11.15.0"
    npm login
@@ -35,10 +35,13 @@ wrrntline --version
 wrrntline dashboard
 ```
 
-To install the current main-branch CLI before the npm release is available:
+To test unreleased `main` changes before the next staged npm release is approved:
 
 ```bash
-npm install --global github:isaJrKai/warrantline
+git clone https://github.com/isaJrKai/warrantline.git
+cd warrantline
+npm ci
+npm link
 ```
 
 ## Rollout boundary
