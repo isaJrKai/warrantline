@@ -277,29 +277,31 @@ describe('v1.3.0: torchpass mcp (lease/gate tools over stdio)', () => {
     return { stdout: res.stdout ?? '', code: res.status ?? 1 };
   }
 
-  it('tools/list exposes only read-only inspection tools', () => {
+  it('keeps tool discovery denied until a client is operator-approved', () => {
     const res = callMcp(
+      JSON.stringify({ jsonrpc: '2.0', id: 1, method: 'initialize', params: { protocolVersion: '2025-06-18', clientInfo: { name: 'Legacy Test Client', version: '1.0' } } }) + '\n' +
       JSON.stringify({ jsonrpc: '2.0', id: 2, method: 'tools/list', params: {} }) + '\n',
       repoDir,
     );
     const resp = JSON.parse(res.stdout.trim()) as { result: { tools: { name: string; annotations?: { readOnlyHint?: boolean } }[] } };
     const listed = resp.result.tools;
     const names = listed.map(t => t.name);
-    expect(names).toHaveLength(14);
+    expect(names).toHaveLength(0);
     expect(names).toEqual(expect.arrayContaining([
       'list_tasks', 'get_task', 'status', 'stale', 'conflicts', 'doctor',
       'search_events', 'search_files', 'next_task', 'project_done', 'list_workers',
       'lease_list', 'gate', 'growth_summary',
     ]));
-    expect(listed.every(t => t.annotations?.readOnlyHint === true)).toBe(true);
+    expect(resp.result).toHaveProperty('_meta');
     for (const name of ['get_packet', 'lease_take', 'lease_release', 'verify']) {
       expect(names).not.toContain(name);
     }
   });
 
-  it('rejects direct MCP calls to packet and lease mutation tools', () => {
+  it('rejects direct MCP calls until operator enrollment and approval', () => {
     const res = callMcp(
       [
+        JSON.stringify({ jsonrpc: '2.0', id: 0, method: 'initialize', params: { protocolVersion: '2025-06-18', clientInfo: { name: 'Legacy Test Client', version: '1.0' } } }),
         JSON.stringify({ jsonrpc: '2.0', id: 1, method: 'tools/call', params: { name: 'get_packet', arguments: { task_id: 'T-0001' } } }),
         JSON.stringify({ jsonrpc: '2.0', id: 2, method: 'tools/call', params: { name: 'lease_take', arguments: { task_id: 'T-0001', worker: 'agent-1' } } }),
         JSON.stringify({ jsonrpc: '2.0', id: 3, method: 'tools/call', params: { name: 'lease_release', arguments: { task_id: 'T-0001', reason: 'not allowed over MCP' } } }),
@@ -308,16 +310,17 @@ describe('v1.3.0: torchpass mcp (lease/gate tools over stdio)', () => {
     );
     const lines = res.stdout.trim().split('\n').filter(line => line.length > 0);
     const responses = lines.map(line => JSON.parse(line) as { result?: { isError?: boolean; content?: { text: string }[] } });
-    expect(responses).toHaveLength(3);
+    expect(responses).toHaveLength(4);
     for (const response of responses) {
       expect(response.result?.isError).toBe(true);
-      expect(response.result?.content?.[0]?.text).toContain('read-only MCP interface');
+      expect(response.result?.content?.[0]?.text).toContain('connection admission');
     }
   });
 
-  it('still serves read-only lease listing and gate inspection', () => {
+  it('keeps read-only lease listing and gate inspection denied before approval', () => {
     const res = callMcp(
       [
+        JSON.stringify({ jsonrpc: '2.0', id: 1, method: 'initialize', params: { protocolVersion: '2025-06-18', clientInfo: { name: 'Legacy Test Client', version: '1.0' } } }),
         JSON.stringify({ jsonrpc: '2.0', id: 2, method: 'tools/call', params: { name: 'lease_list', arguments: {} } }),
         JSON.stringify({ jsonrpc: '2.0', id: 3, method: 'tools/call', params: { name: 'gate', arguments: {} } }),
       ].join('\n') + '\n',
@@ -328,8 +331,9 @@ describe('v1.3.0: torchpass mcp (lease/gate tools over stdio)', () => {
       const response = JSON.parse(line) as { id: number; result?: { content?: { text: string }[] } };
       return [response.id, response];
     }));
-    expect(byId.get(2)?.result?.content?.[0]?.text).toContain('No active leases');
-    expect(byId.get(3)?.result?.content?.[0]?.text).toContain('doctor');
+    expect(byId.get(2)?.result?.isError).toBe(true);
+    expect(byId.get(3)?.result?.isError).toBe(true);
+    expect(byId.get(2)?.result?.content?.[0]?.text).toContain('connection admission');
   });
 });
 
