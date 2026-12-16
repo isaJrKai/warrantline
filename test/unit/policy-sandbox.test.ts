@@ -93,7 +93,7 @@ describe('Docker sandbox identity controls', () => {
   });
 
   it('refuses to remove a container without Torchpass UUID identity', async () => {
-    await expect(removeDockerContainer('untrusted-container', os.tmpdir()))
+    await expect(removeDockerContainer('untrusted-container', tmpdir()))
       .rejects.toThrow(/Torchpass UUID identity/);
   });
 });
