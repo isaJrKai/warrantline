@@ -3,7 +3,7 @@
 // Also verifies unknown methods return -32601 and in-flight calls complete before exit.
 import { fileURLToPath } from 'node:url';
 import { describe, it, expect, beforeEach, afterEach } from 'vitest';
-import { mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
+import { appendFile, mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { spawn, execSync } from 'node:child_process';
@@ -43,6 +43,7 @@ async function mcpExchange(repoDir: string, requests: object[]): Promise<McpResp
     child.on('error', reject);
     child.on('close', () => {
       const lines = stdout.trim().split('\n').filter(l => l.length > 0);
+      for (const line of lines) expect(Buffer.byteLength(line, 'utf8') + 1).toBeLessThanOrEqual(256 * 1024);
       resolve(lines.map(l => JSON.parse(l) as McpResponse));
     });
     child.stdin?.end(requests.map(r => JSON.stringify(r)).join('\n') + '\n');
@@ -206,6 +207,18 @@ describe('Stage 5: wrrntline mcp (stdio JSON-RPC)', () => {
     const responses = await mcpExchange(repoDir, [oversized]);
     expect(responses).toHaveLength(1);
     expect(responses[0]?.error?.code).toBe(-32700);
+  });
+
+  it('caps complete JSON-RPC response lines, including serialization overhead', async () => {
+    execSync(`${cliRunner()} task new "Large MCP response task" --touches "src/**"`, { cwd: repoDir, stdio: 'pipe' });
+    await appendFile(path.join(repoDir, 'project-memory/tasks/T-0001.md'), '\\n' + 'x'.repeat(300 * 1024), 'utf8');
+    const initialize = await approvedClientInitialize();
+    const responses = await mcpExchange(repoDir, [
+      initialize,
+      { jsonrpc: '2.0', id: 51, method: 'tools/call', params: { name: 'get_task', arguments: { task_id: 'T-0001' } } },
+    ]);
+    const response = responses.find(r => r.id === 51);
+    expect(response?.result?.content?.[0]?.text).toContain('response truncated');
   });
 
   it('bounds pending MCP work and returns retryable overload errors', async () => {
