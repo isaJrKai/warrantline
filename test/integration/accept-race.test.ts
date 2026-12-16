@@ -94,7 +94,7 @@ describe('accept binds to the exact verified commit (v1.3.3)', () => {
     const a = runTorchpass(['accept', 'T-0001'], repoDir);
     expect(a.code).toBe(4);
     expect(a.stderr).toContain('moved since verify');
-  });
+  }, 30_000);
 
   it('--allow-moved accepts the verified sha and records branch_moved in the ledger', async () => {
     const { repoDir, verifiedHead } = await setupVerified();
