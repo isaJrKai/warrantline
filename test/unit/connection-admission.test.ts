@@ -58,7 +58,7 @@ describe('MCP client identity and admission', () => {
   });
 
   it('denies by default, enrolls a one-time token, grants only bounded read-only access, then revokes', async () => {
-    const { repo, identity } = await fixture();
+    const { repo, config, identity } = await fixture();
     await recordMcpClientSeen(repo, identity);
 
     const beforeEnrollment = await mcpClientAdmission(repo, identity, undefined);
