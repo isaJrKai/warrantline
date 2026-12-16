@@ -771,6 +771,9 @@ function requireFreshOperatorAuthentication(): void {
 }
 
 async function requireConnectionConfirmation(action: 'ENROLL' | 'APPROVE' | 'REVOKE', connectionId: string): Promise<void> {
+  if (process.platform !== 'linux' && process.platform !== 'darwin') {
+    throw new Error('operator authentication is not implemented for this platform; no connection authority change was made');
+  }
   if (!process.stdin.isTTY || !process.stdout.isTTY) {
     throw new Error('this authority-changing action requires an interactive local terminal; no non-interactive approval is available');
   }
