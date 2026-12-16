@@ -11,7 +11,7 @@ import { generateLedgerKey } from '../../src/io/ledger-signing.js';
 import { approveMcpConnection, enrollMcpClient, identifyMcpClient, readMcpClientCredential, recordMcpClientSeen } from '../../src/commands/connections.js';
 import { dashboardHtml } from '../../src/commands/dashboard-html.js';
 
-import { cliRunner, cliRunnerArgv } from '../helpers.js';
+import { cliRunner, cliRunnerArgv, setupTask } from '../helpers.js';
 const previousConfig = process.env.WRRNTLINE_CONFIG_DIR;
 const CLI_DIR = path.resolve(fileURLToPath(new URL('.', import.meta.url)), '../..');
 
@@ -222,8 +222,11 @@ describe('Stage 5: wrrntline mcp (stdio JSON-RPC)', () => {
     const dashboardHtmlText = await readFile(dashboard.outputPath, 'utf8');
     expect(dashboardHtmlText).not.toContain(token!);
 
-    execSync(`${cliRunner()} task new "Credential isolation task" --touches "src/**"`, { cwd: repoDir, stdio: 'pipe' });
-    execSync('git add project-memory/tasks/T-0001.md project-memory/ledger.jsonl && git commit -m "task T-0001 with MCP enrollment"', { cwd: repoDir, stdio: 'pipe' });
+    await setupTask(repoDir, 'T-0001', ['src/**'], [
+      { id: 'scope', type: 'diff_scope', allow: ['src/**'] },
+      { id: 'contract', type: 'contract', file: 'README.md', expect: 'either' },
+      { id: 'secrets', type: 'no_secrets' },
+    ]);
     execSync(`${cliRunner()} task ready T-0001`, { cwd: repoDir, stdio: 'pipe' });
     const packetOutput = execSync(`${cliRunner()} packet T-0001`, { cwd: repoDir, encoding: 'utf8' });
     expect(packetOutput).not.toContain(token!);
