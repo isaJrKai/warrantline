@@ -86,8 +86,10 @@ describe('MCP client identity and admission', () => {
     const beforeApproval = await mcpClientAdmission(repo, identity, await readMcpClientCredential(repo, identity));
     expect(beforeApproval.allowed).toBe(false);
 
-    const wrongToken = await mcpClientAdmission(repo, identity, 'A'.repeat(43));
+    const suppliedWrongToken = 'A'.repeat(43);
+    const wrongToken = await mcpClientAdmission(repo, identity, suppliedWrongToken);
     expect(wrongToken.allowed).toBe(false);
+    expect(wrongToken.reason).not.toContain(suppliedWrongToken);
     const malformedToken = await mcpClientAdmission(repo, identity, 'not-a-token');
     expect(malformedToken.allowed).toBe(false);
     const otherIdentity = identifyMcpClient({ name: 'Different MCP Client', version: '1.2.3' }, '2025-06-18');
