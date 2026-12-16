@@ -33,9 +33,9 @@ async function saveMcpClientCredential(repoRoot: string, connectionId: string, t
   if (!/^[A-Za-z0-9_-]{43}$/.test(token)) throw new Error('refusing to store a malformed MCP credential');
   const directory = mcpCredentialDirectory();
   await mkdir(directory, { recursive: true, mode: 0o700 });
-  if (process.platform !== 'win32') await chmod(directory, 0o700);
   const directoryInfo = await lstat(directory);
   if (!directoryInfo.isDirectory() || directoryInfo.isSymbolicLink()) throw new Error('local MCP credential directory is not a real directory');
+  if (process.platform !== 'win32') await chmod(directory, 0o700);
   const target = mcpCredentialPath(repoRoot, connectionId);
   const temporary = target + '.' + process.pid + '.' + randomBytes(6).toString('hex') + '.tmp';
   try {
@@ -48,6 +48,20 @@ async function saveMcpClientCredential(repoRoot: string, connectionId: string, t
 }
 
 export async function readMcpClientCredential(repoRoot: string, identity: McpClientIdentity): Promise<string | undefined> {
+  const directory = mcpCredentialDirectory();
+  let directoryInfo;
+  try { directoryInfo = await lstat(directory); }
+  catch (error) {
+    if ((error as NodeJS.ErrnoException).code === 'ENOENT') return undefined;
+    throw error;
+  }
+  if (!directoryInfo.isDirectory() || directoryInfo.isSymbolicLink()) throw new Error('local MCP credential directory is not a real directory');
+  if (process.platform !== 'win32' && (directoryInfo.mode & 0o077) !== 0) {
+    throw new Error('local MCP credential directory permissions are too broad; restrict it to owner-only access');
+  }
+  if (process.platform !== 'win32' && typeof process.getuid === 'function' && directoryInfo.uid !== process.getuid()) {
+    throw new Error('local MCP credential directory is not owned by the current OS user');
+  }
   const target = mcpCredentialPath(repoRoot, identity.connectionId);
   let metadata;
   try { metadata = await lstat(target); }
