@@ -222,7 +222,7 @@ describe('Stage 5: wrrntline mcp (stdio JSON-RPC)', () => {
     expect(dashboardHtmlText).not.toContain(token!);
 
     execSync(`${cliRunner()} task new "Credential isolation task" --touches "src/**"`, { cwd: repoDir, stdio: 'pipe' });
-    execSync('git add project-memory/tasks/T-0001.md && git commit -m "task T-0001"', { cwd: repoDir, stdio: 'pipe' });
+    execSync('git add project-memory/tasks/T-0001.md project-memory/ledger.jsonl && git commit -m "task T-0001 with MCP enrollment"', { cwd: repoDir, stdio: 'pipe' });
     execSync(`${cliRunner()} task ready T-0001`, { cwd: repoDir, stdio: 'pipe' });
     const packetOutput = execSync(`${cliRunner()} packet T-0001`, { cwd: repoDir, encoding: 'utf8' });
     expect(packetOutput).not.toContain(token!);
