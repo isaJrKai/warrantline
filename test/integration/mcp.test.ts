@@ -170,7 +170,7 @@ describe('Stage 5: wrrntline mcp (stdio JSON-RPC)', () => {
       { jsonrpc: '2.0', id: 12, method: 'tools/call', params: { name: 'search_files', arguments: { query: 'test readme' } } },
       { jsonrpc: '2.0', id: 13, method: 'tools/call', params: { name: 'list_workers', arguments: {} } },
     ]);
-    expect(responses.length).toBe(4);
+    expect(responses.length).toBe(5);
     const byId = new Map(responses.map(r => [r.id, r]));
     const nextTask = byId.get(10);
     expect(nextTask?.result?.content?.[0]?.text).toContain('No eligible task');
