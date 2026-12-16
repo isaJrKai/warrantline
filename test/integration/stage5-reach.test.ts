@@ -325,7 +325,7 @@ describe('v1.3.0: torchpass mcp (lease/gate tools over stdio)', () => {
     );
     const lines = res.stdout.trim().split('\n').filter(line => line.length > 0);
     const byId = new Map(lines.map(line => {
-      const response = JSON.parse(line) as { id: number; result?: { content?: { text: string }[] } };
+      const response = JSON.parse(line) as { id: number; result?: { isError?: boolean; content?: { text: string }[] } };
       return [response.id, response];
     }));
     expect(byId.get(2)?.result?.isError).toBe(true);
