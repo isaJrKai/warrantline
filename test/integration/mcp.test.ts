@@ -32,7 +32,7 @@ async function makeTempRepo(): Promise<string> {
   return dir;
 }
 
-async function mcpExchange(repoDir: string, requests: object[]): Promise<McpResponse[]> {
+async function mcpExchange(repoDir: string, requests: object[], secretToCheck?: string): Promise<McpResponse[]> {
   return new Promise((resolve, reject) => {
     const runnerArgv = cliRunnerArgv();
     const child = spawn(runnerArgv[0]!, [...runnerArgv.slice(1), 'mcp'], {
@@ -213,7 +213,7 @@ describe('Stage 5: wrrntline mcp (stdio JSON-RPC)', () => {
     const token = await readMcpClientCredential(repoDir, identity);
     expect(token).toBeDefined();
 
-    await mcpExchange(repoDir, [initialize, { jsonrpc: '2.0', id: 70, method: 'tools/list' }], token);
+    await mcpExchange(repoDir, [initialize, { jsonrpc: '2.0', id: 70, method: 'tools/list' }], token!);
     const connectionsOutput = execSync(`${cliRunner()} connections list`, { cwd: repoDir, encoding: 'utf8' });
     expect(connectionsOutput).not.toContain(token!);
 
