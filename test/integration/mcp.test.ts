@@ -70,42 +70,48 @@ describe('Stage 5: wrrntline mcp (stdio JSON-RPC)', () => {
     expect(init.result?.protocolVersion).toBeTruthy();
   });
 
-  it('lists tools including read-only ledger tools', async () => {
+  it('advertises only the explicit read-only tool allowlist', async () => {
     const [tools] = await mcpExchange(repoDir, [
       { jsonrpc: '2.0', id: 2, method: 'tools/list' },
     ]);
     const listed = tools.result?.tools ?? [];
     const names = listed.map(t => t.name);
-    expect(names).toHaveLength(17);
-    const byName = new Map(listed.map(t => [t.name, t]));
     const expectedReadOnly = [
       'list_tasks', 'get_task', 'status', 'stale', 'conflicts', 'doctor',
       'search_events', 'search_files', 'next_task', 'project_done', 'list_workers',
       'lease_list', 'gate', 'growth_summary',
     ];
-    expect(listed.filter(t => t.annotations?.readOnlyHint === true).map(t => t.name).sort())
-      .toEqual([...expectedReadOnly].sort());
-    for (const name of ['get_packet', 'lease_take', 'lease_release']) {
-      expect(byName.get(name)?.annotations?.readOnlyHint).toBe(false);
+    expect(names.sort()).toEqual([...expectedReadOnly].sort());
+    expect(listed.every(t => t.annotations?.readOnlyHint === true)).toBe(true);
+    for (const name of ['get_packet', 'lease_take', 'lease_release', 'verify']) {
+      expect(names).not.toContain(name);
     }
-    expect(byName.get('get_packet')?.description).toContain('Writes the packet');
-    expect(byName.get('lease_take')?.description).toContain('Writes lease_acquired');
-    expect(byName.get('lease_release')?.description).toContain('Writes lease_released');
-    expect(names).toContain('list_tasks');
-    expect(names).toContain('get_task');
-    expect(names).toContain('get_packet');
-    expect(names).toContain('status');
-    expect(names).toContain('stale');
-    expect(names).toContain('conflicts');
-    expect(names).toContain('doctor');
-    expect(names).toContain('search_events');
-    // v1.3 orchestrator + retrieval tools
-    expect(names).toContain('search_files');
-    expect(names).toContain('next_task');
-    expect(names).toContain('project_done');
-    expect(names).toContain('list_workers');
-    // verify must NOT be exposed: it executes untrusted worker code (G21)
-    expect(names).not.toContain('verify');
+  });
+
+  it('rejects direct calls to former state-changing MCP tools', async () => {
+    const responses = await mcpExchange(repoDir, [
+      { jsonrpc: '2.0', id: 20, method: 'tools/call', params: { name: 'get_packet', arguments: { task_id: 'T-0001' } } },
+      { jsonrpc: '2.0', id: 21, method: 'tools/call', params: { name: 'lease_take', arguments: { task_id: 'T-0001', worker: 'model' } } },
+      { jsonrpc: '2.0', id: 22, method: 'tools/call', params: { name: 'lease_release', arguments: { task_id: 'T-0001', reason: 'model request' } } },
+    ]);
+    expect(responses).toHaveLength(3);
+    for (const response of responses) {
+      expect(response.result?.isError).toBe(true);
+      expect(response.result?.content?.[0]?.text).toContain('read-only MCP interface');
+    }
+  });
+
+  it('does not rewrite STATE.md during MCP status inspection', async () => {
+    const statePath = path.join(repoDir, 'project-memory', 'STATE.md');
+    const original = '<!-- baton:generated -->\noperator-owned snapshot marker\n<!-- /baton:generated -->\n';
+    await writeFile(statePath, original);
+
+    const [response] = await mcpExchange(repoDir, [
+      { jsonrpc: '2.0', id: 30, method: 'tools/call', params: { name: 'status', arguments: {} } },
+    ]);
+    expect(response.result?.isError).not.toBe(true);
+    expect(response.result?.content?.[0]?.text).toContain('No tasks');
+    expect(await readFile(statePath, 'utf8')).toBe(original);
   });
 
   it('answers async tool calls before exit and reports empty state', async () => {
