@@ -6,6 +6,7 @@
 // v1.2 §6.7: last 20 lines of failing check printed, sanitized (G18)
 // v1.2 G22: killed as a process tree on timeout
 import { readFile, writeFile, mkdir, rm } from 'node:fs/promises';
+import { randomUUID } from 'node:crypto';
 import path from 'node:path';
 import type { Check, Policy } from './schemas.js';
 import { scan } from './secrets.js';
@@ -120,6 +121,8 @@ function lastNLines(text: string, n: number): string {
   return lines.slice(-n).join('\n');
 }
 
+const TORCHPASS_CONTAINER_NAME = /^torchpass-[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/;
+
 /**
  * Hardened Docker invocation for check commands.
  *
@@ -129,7 +132,13 @@ function lastNLines(text: string, n: number): string {
  * consumption are restricted. This is defence in depth, not a VM boundary:
  * the host kernel and Docker daemon remain trusted.
  */
-export function dockerWrap(argv: string[], worktree: string, image: string): string[] {
+export function dockerWrap(argv: string[], worktree: string, image: string, containerName?: string): string[] {
+  if (!/^[A-Za-z0-9][A-Za-z0-9./:_-]*@sha256:[a-f0-9]{64}$/.test(image)) {
+    throw new Error('Docker image must be pinned by an immutable sha256 digest');
+  }
+  if (containerName && !TORCHPASS_CONTAINER_NAME.test(containerName)) {
+    throw new Error('Docker container name must use a Torchpass-generated UUID identity');
+  }
   const args = [
     'docker', 'run', '--rm', '--init',
     '--network=none',
@@ -147,6 +156,10 @@ export function dockerWrap(argv: string[], worktree: string, image: string): str
     '--env=TMP=/tmp',
   ];
 
+  // A unique name lets the trusted host supervisor remove a daemon-managed
+  // container if the docker CLI is killed on timeout or loses its connection.
+  if (containerName) args.push('--name', containerName, '--label', 'io.torchpass.managed=true');
+
   // With every capability dropped, container root cannot bypass host worktree
   // permissions. On POSIX hosts, run as the invoking owner instead of broadening
   // the worktree's permissions. Docker Desktop handles host identity mapping
@@ -162,6 +175,43 @@ export function dockerWrap(argv: string[], worktree: string, image: string): str
     ...argv,
   );
   return args;
+}
+
+/**
+ * Remove only a Torchpass-generated container after the host-side Docker client
+ * exits. Names are UUID-scoped and validated before passing them to the daemon.
+ * Missing containers are already-clean; every other failure is surfaced.
+ */
+export async function removeDockerContainer(containerName: string, cwd: string): Promise<void> {
+  if (!TORCHPASS_CONTAINER_NAME.test(containerName)) {
+    throw new Error('refusing to remove a container without a Torchpass UUID identity');
+  }
+  const identity = await run([
+    'docker', 'inspect', '--format={{ index .Config.Labels "io.torchpass.managed" }}', containerName,
+  ], { cwd, timeoutMs: 5_000 });
+  const identityOutput = `${identity.stdout}\\n${identity.stderr}`;
+  if (identity.cleanupError) {
+    throw new Error(`Docker identity check failed: ${identity.cleanupError}`);
+  }
+  if (identity.code !== 0) {
+    if (/no such (container|object)/i.test(identityOutput)) return;
+    throw new Error(`docker inspect exited ${String(identity.code)}: ${identityOutput.slice(-1000)}`);
+  }
+  if (identity.stdout.trim() !== 'true') {
+    throw new Error('refusing to remove a container without the Torchpass management label');
+  }
+
+  const cleanup = await run(['docker', 'rm', '--force', containerName], {
+    cwd,
+    timeoutMs: 5_000,
+  });
+  const output = `${cleanup.stdout}\\n${cleanup.stderr}`;
+  if (cleanup.cleanupError) {
+    throw new Error(`Docker cleanup supervisor failed: ${cleanup.cleanupError}`);
+  }
+  if (cleanup.code !== 0 && !/no such container/i.test(output)) {
+    throw new Error(`docker rm --force exited ${String(cleanup.code)}: ${output.slice(-1000)}`);
+  }
 }
 
 /**
@@ -216,11 +266,29 @@ export function commandAllowed(argv: string[], allowed: string[]): string | null
   return null;
 }
 
+/**
+ * Worker-controlled command checks must never execute directly on the host.
+ * There is deliberately no policy/configuration override for this invariant.
+ */
+export function commandSandboxRequirement(sandbox: 'none' | 'docker'): string | null {
+  if (sandbox === 'docker') return null;
+  return 'command checks require execution.sandbox: docker; host execution is prohibited.';
+}
+
 async function runCmd(ctx: CheckContext, check: Extract<Check, { type: 'cmd' }>): Promise<CheckResult> {
   // v1.3.2 P2: argv first — string form splits on whitespace, array form is
   // already tokens. All allowlist matching happens on tokens.
   const argv: string[] = Array.isArray(check.run) ? [...check.run] : check.run.split(/\s+/).filter(Boolean);
   const runLabel = Array.isArray(check.run) ? JSON.stringify(check.run) : check.run;
+
+  // Fail closed before any worker-controlled process starts.
+  const sandboxError = commandSandboxRequirement(ctx.policy.execution.sandbox);
+  if (sandboxError) {
+    return {
+      id: check.id, type: check.type, description: check.description,
+      result: 'fail', reason: sandboxError,
+    };
+  }
 
   // Verify command is allowlisted
   const allowEntry = commandAllowed(argv, ctx.policy.allowed_commands);
@@ -244,6 +312,7 @@ async function runCmd(ctx: CheckContext, check: Extract<Check, { type: 'cmd' }>)
     }
   }
   let execArgv = argv;
+  let dockerContainerName: string | undefined;
   // Docker checks use the hardened container profile; only the isolated worktree is host-mounted.
   // Fail closed when the image is missing (fail loudly beats silent local run).
   if (ctx.policy.execution.sandbox === 'docker') {
@@ -255,24 +324,35 @@ async function runCmd(ctx: CheckContext, check: Extract<Check, { type: 'cmd' }>)
         reason: 'execution.sandbox is docker but execution.docker_image is empty. Set docker_image in .baton/policy.yml.',
       };
     }
-    execArgv = dockerWrap(argv, ctx.worktreePath, image);
+    dockerContainerName = `torchpass-${randomUUID()}`;
+    execArgv = dockerWrap(argv, ctx.worktreePath, image, dockerContainerName);
   }
-  // Run in worktree
+  // Run in worktree. If Docker's client exits or times out, explicitly remove
+  // the named container through the trusted host daemon before this check settles.
   const result = await run(execArgv, {
     cwd: ctx.worktreePath,
     timeoutMs: ctx.policy.execution.timeout_seconds * 1000,
     envPassthrough: ctx.policy.env_passthrough,
+    afterExit: dockerContainerName ? () => removeDockerContainer(dockerContainerName!, ctx.repoRoot) : undefined,
   });
 
   // v1.2 §6.7: persist output to .baton/runs/<run>/<check>.log
   const logDir = path.join(ctx.repoRoot, '.baton', 'runs', ctx.runId);
   await mkdir(logDir, { recursive: true });
   const logPath = path.join(logDir, `${check.id}.log`);
-  const logContent = `=== CMD: ${runLabel} ===\n=== EXIT: ${result.code} ===\n=== TIMEOUT: ${result.timedOut} ===\n=== DURATION: ${result.durationMs}ms ===\n\n--- STDOUT ---\n${result.stdout}\n--- STDERR ---\n${result.stderr}\n`;
+  const logContent = `=== CMD: ${runLabel} ===\n=== EXIT: ${result.code} ===\n=== TIMEOUT: ${result.timedOut} ===\n=== DURATION: ${result.durationMs}ms ===\n=== CLEANUP ERROR: ${result.cleanupError ?? 'none'} ===\n\n--- STDOUT ---\n${result.stdout}\n--- STDERR ---\n${result.stderr}\n`;
   await writeFile(logPath, logContent, 'utf8');
   const logSha = sha256Sync(logContent);
   const logMeta = { path: `.baton/runs/${ctx.runId}/${check.id}.log`, sha256: logSha };
 
+  if (result.cleanupError) {
+    return {
+      id: check.id, type: check.type, description: check.description,
+      result: 'fail',
+      reason: `Docker container cleanup failed; the worker may still be running: ${result.cleanupError}`,
+      log: logMeta,
+    };
+  }
   if (result.timedOut) {
     // v1.2 §6.7: timeout says "timed out after Ns", not "exit null"
     return {

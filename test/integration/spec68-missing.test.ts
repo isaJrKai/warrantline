@@ -152,7 +152,7 @@ describe('§6.8 Integration: output flood truncated', () => {
     await rm(repoDir, { recursive: true, force: true });
   });
 
-  it('cmd output over 10MB is truncated (not hung, not crashed)', async () => {
+  it.skipIf(process.env.TORCHPASS_DOCKER_TESTS !== '1')('cmd output over 10MB is truncated (not hung, not crashed)', async () => {
     // Create a script that outputs > 10MB of text
     await mkdir(path.join(repoDir, 'src'), { recursive: true });
     // Script outputs ~15MB (15000000 chars)
@@ -189,6 +189,7 @@ process.exit(0);
       /^allowed_commands: \[\]/m,
       `allowed_commands:\n  - "node src/flood.js"`
     );
+    policyText = policyText.replace('docker_image: ""', `docker_image: "${process.env.TORCHPASS_DOCKER_IMAGE ?? ''}"`).replace('sandbox: none', 'sandbox: docker');
     await writeFile(policyPath, policyText);
     execSync('git add -A && git commit -m "setup" --allow-empty', { cwd: repoDir, stdio: 'pipe' });
     runTorchpass(['task', 'ready', 'T-0001'], repoDir);
@@ -308,7 +309,7 @@ describe('§6.8 Integration: FAKE_TOKEN absent in child', () => {
     await rm(repoDir, { recursive: true, force: true });
   });
 
-  it('parent env var FAKE_TOKEN is absent in the child process (G23)', async () => {
+  it.skipIf(process.env.TORCHPASS_DOCKER_TESTS !== '1')('parent env var FAKE_TOKEN is absent in the child process (G23)', async () => {
     // Create a script that checks for FAKE_TOKEN and exits 1 if found
     await mkdir(path.join(repoDir, 'src'), { recursive: true });
     await writeFile(path.join(repoDir, 'src/check_env.js'), `
@@ -349,6 +350,7 @@ if (val) {
       /^allowed_commands: \[\]/m,
       `allowed_commands:\n  - "node src/check_env.js"`
     );
+    policyText = policyText.replace('docker_image: ""', `docker_image: "${process.env.TORCHPASS_DOCKER_IMAGE ?? ''}"`).replace('sandbox: none', 'sandbox: docker');
     await writeFile(policyPath, policyText);
     execSync('git add -A && git commit -m "setup" --allow-empty', { cwd: repoDir, stdio: 'pipe' });
     runTorchpass(['task', 'ready', 'T-0001'], repoDir);

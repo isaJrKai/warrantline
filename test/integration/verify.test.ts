@@ -169,6 +169,44 @@ describe('Stage 2: verify engine', () => {
     expect(result.stdout).toContain('no report');
   });
 
+  it('blocks high-risk command checks when Docker isolation is not configured', async () => {
+    runTorchpass(['init'], repoDir);
+
+    // Trusted project policy deliberately allows node commands, but keeps the
+    // sandbox disabled. High-risk execution must fail before node is spawned.
+    const policyPath = path.join(repoDir, '.baton/policy.yml');
+    let policyText = await readFile(policyPath, 'utf8');
+    policyText = policyText
+      .replace('  acknowledged: false', '  acknowledged: true')
+      .replace('allowed_commands: []', 'allowed_commands:\n  - "node *"');
+    await writeFile(policyPath, policyText);
+    execSync('git add -A && git commit -m "allow node command checks"', { cwd: repoDir, stdio: 'pipe' });
+
+    await setupTask(repoDir, 'T-0001', ['src/api/**'], [
+      { id: 'scope', type: 'diff_scope', allow: ['src/api/**'] },
+      { id: 'runtime', type: 'cmd', run: 'node --version' },
+    ]);
+
+    // Mark the locked task high risk before it is ready.
+    const taskPath = path.join(repoDir, 'project-memory/tasks/T-0001.md');
+    const taskText = await readFile(taskPath, 'utf8');
+    await writeFile(taskPath, taskText.replace('title: "Task T-0001"', 'title: "Task T-0001"\nrisk: high'));
+    execSync('git add -A && git commit -m "classify task as high risk"', { cwd: repoDir, stdio: 'pipe' });
+
+    runTorchpass(['task', 'ready', 'T-0001'], repoDir);
+    execSync('git add -A && git commit -m "task ready"', { cwd: repoDir, stdio: 'pipe' });
+    execSync('git checkout -b torchpass/T-0001-high-risk', { cwd: repoDir, stdio: 'pipe' });
+    await mkdir(path.join(repoDir, 'src/api'), { recursive: true });
+    await writeFile(path.join(repoDir, 'src/api/handler.ts'), 'export const x = 1;\n');
+    execSync('git add -A && git commit -m "worker output"', { cwd: repoDir, stdio: 'pipe' });
+    const head = execSync('git rev-parse HEAD', { cwd: repoDir, encoding: 'utf8' }).trim();
+
+    const result = runTorchpass(['verify', 'T-0001', '--head', head], repoDir);
+    const output = result.stdout + result.stderr;
+    expect(result.code).toBe(6);
+    expect(output).toContain('command checks require execution.sandbox: docker; host execution is prohibited.');
+  });
+
   it('accept works after verify all_pass', async () => {
     runTorchpass(['init'], repoDir);
     await setupTask(repoDir, 'T-0001', ['src/api/**'], [

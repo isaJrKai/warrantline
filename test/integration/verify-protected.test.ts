@@ -27,6 +27,8 @@ execution:
   mode: local
   acknowledged: true
   timeout_seconds: 60
+  docker_image: "${process.env.TORCHPASS_DOCKER_IMAGE ?? ''}"
+  sandbox: docker
 allowed_commands:
   - "node test/check.js"
 env_passthrough: []
@@ -154,7 +156,7 @@ async function workerEditsTests(repoDir: string, opts: { addExtraTest?: boolean 
   gitSync('git add -A && git commit -m "report"', repoDir);
 }
 
-describe('v1.3.1: verify judges workers by the locked tests', () => {
+describe.skipIf(process.env.TORCHPASS_DOCKER_TESTS !== '1')('v1.3.1: verify judges workers by the locked tests (Docker isolated)', () => {
   let repoDir: string;
 
   beforeEach(async () => {

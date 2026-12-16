@@ -18,6 +18,7 @@ export interface RunResult {
   timedOut: boolean;
   timeoutSeconds: number;  // v1.2: for "timed out after Ns" message
   durationMs: number;
+  cleanupError?: string;
 }
 
 const MAX_OUTPUT = 10 * 1024 * 1024;  // 10 MB cap per stream
@@ -55,7 +56,7 @@ export function killProcessTree(pid: number): void {
  */
 export function run(
   argv: string[],
-  opts: { cwd: string; timeoutMs?: number; envPassthrough?: string[]; env?: NodeJS.ProcessEnv },
+  opts: { cwd: string; timeoutMs?: number; envPassthrough?: string[]; env?: NodeJS.ProcessEnv; afterExit?: () => Promise<void> | void },
 ): Promise<RunResult> {
   const timeoutMs = opts.timeoutMs ?? 300_000;
   const timeoutSeconds = Math.round(timeoutMs / 1000);
@@ -126,12 +127,23 @@ export function run(
       if (resolved) return;
       resolved = true;
       if (timeoutHandle) clearTimeout(timeoutHandle);
-      cleanup();
-      resolve({
-        code, stdout, stderr, truncated, timedOut,
-        timeoutSeconds,
-        durationMs: Date.now() - start,
-      });
+      // A Docker CLI can be killed while its daemon-managed container survives.
+      // Let the trusted supervisor clean up the named container before resolving.
+      void (async () => {
+        let cleanupError: string | undefined;
+        try {
+          await opts.afterExit?.();
+        } catch (err) {
+          cleanupError = err instanceof Error ? err.message : String(err);
+        }
+        cleanup();
+        resolve({
+          code, stdout, stderr, truncated, timedOut,
+          timeoutSeconds,
+          durationMs: Date.now() - start,
+          cleanupError,
+        });
+      })();
     };
 
     p.stdout?.on('data', (d: Buffer) => {

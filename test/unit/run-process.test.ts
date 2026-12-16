@@ -11,6 +11,34 @@ import { spawn } from 'node:child_process';
 
 const PRINT_ENV = 'const e = { HOME: process.env.HOME, TMPDIR: process.env.TMPDIR, TEMP: process.env.TEMP, USERPROFILE: process.env.USERPROFILE }; process.stdout.write(JSON.stringify(e))';
 
+describe('run() supervised cleanup hook', () => {
+  it('awaits cleanup before resolving a process result', async () => {
+    let cleanupFinished = false;
+    const r = await run(['node', '-e', 'process.stdout.write("worker-done")'], {
+      cwd: os.tmpdir(),
+      timeoutMs: 15_000,
+      afterExit: async () => {
+        await Promise.resolve();
+        cleanupFinished = true;
+      },
+    });
+    expect(r.code).toBe(0);
+    expect(r.stdout).toBe('worker-done');
+    expect(cleanupFinished).toBe(true);
+    expect(r.cleanupError).toBeUndefined();
+  });
+
+  it('surfaces cleanup failure instead of silently reporting clean completion', async () => {
+    const r = await run(['node', '-e', 'process.exit(0)'], {
+      cwd: os.tmpdir(),
+      timeoutMs: 15_000,
+      afterExit: () => { throw new Error('supervisor unavailable'); },
+    });
+    expect(r.code).toBe(0);
+    expect(r.cleanupError).toContain('supervisor unavailable');
+  });
+});
+
 describe('run() environment sandbox (v1.3.2 P1)', () => {
   it('HOME points at a per-run temp dir, not the real HOME', async () => {
     const r = await run(['node', '-e', 'process.stdout.write(process.env.HOME)'], {

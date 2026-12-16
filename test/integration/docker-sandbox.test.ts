@@ -1,9 +1,11 @@
 import { describe, it, expect } from 'vitest';
+import { randomUUID } from 'node:crypto';
 import { spawnSync } from 'node:child_process';
 import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
-import { dockerWrap } from '../../src/core/check-engine.js';
+import { dockerWrap, removeDockerContainer } from '../../src/core/check-engine.js';
+import { run } from '../../src/io/run-process.js';
 
 const enabled = process.env.TORCHPASS_DOCKER_TESTS === '1';
 
@@ -52,7 +54,7 @@ describe.skipIf(!enabled)('real Docker execution sandbox', () => {
     ].join('\n');
 
     try {
-      const args = dockerWrap(['node', '-e', probe], worktree, 'node:22-alpine');
+      const args = dockerWrap(['node', '-e', probe], worktree, process.env.TORCHPASS_DOCKER_IMAGE ?? '');
       expect(args[0]).toBe('docker');
       const result = spawnSync('docker', args.slice(1), {
         encoding: 'utf8',
@@ -80,4 +82,30 @@ describe.skipIf(!enabled)('real Docker execution sandbox', () => {
       rmSync(hostSecretDirectory, { recursive: true, force: true });
     }
   }, 45_000);
+  it('removes a daemon-managed container when the host command times out', async () => {
+    const worktree = mkdtempSync(path.join(os.tmpdir(), 'torchpass-docker-timeout-'));
+    const containerName = `torchpass-${randomUUID()}`;
+    try {
+      const result = await run(
+        dockerWrap(['node', '-e', 'setInterval(() => {}, 1000)'], worktree, process.env.TORCHPASS_DOCKER_IMAGE ?? '', containerName),
+        {
+          cwd: worktree,
+          timeoutMs: 1_500,
+          afterExit: () => removeDockerContainer(containerName, worktree),
+        },
+      );
+      expect(result.timedOut).toBe(true);
+      expect(result.cleanupError).toBeUndefined();
+      const inspect = spawnSync('docker', ['inspect', containerName], {
+        encoding: 'utf8',
+        timeout: 10_000,
+        windowsHide: true,
+        shell: false,
+      });
+      expect(inspect.status, inspect.stderr || inspect.stdout).not.toBe(0);
+    } finally {
+      rmSync(worktree, { recursive: true, force: true });
+    }
+  }, 45_000);
+
 });

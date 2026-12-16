@@ -7,14 +7,17 @@ import { rm, writeFile, mkdir } from 'node:fs/promises';
 import path from 'node:path';
 import { runTorchpass, gitSync, setupTask, writeReport, createRepo } from '../helpers.js';
 
+const DOCKER_TESTS = process.env.TORCHPASS_DOCKER_TESTS === '1';
+const DOCKER_IMAGE = process.env.TORCHPASS_DOCKER_IMAGE ?? '';
+
 const POLICY = `baton_version: 1
 default_branch: main
 execution:
   mode: local
   acknowledged: true
   timeout_seconds: 60
-  docker_image: ""
-  sandbox: none
+  docker_image: "${DOCKER_TESTS ? DOCKER_IMAGE : ''}"
+  sandbox: ${DOCKER_TESTS ? 'docker' : 'none'}
 allowed_commands:
   - "node *"
 env_passthrough: []
@@ -49,7 +52,7 @@ describe('v1.3.2: cmd run as argv array', () => {
     return runTorchpass(['verify', taskId], repoDir);
   }
 
-  it('array run executes with tokens verbatim (quoted arg survives)', async () => {
+  it.skipIf(!DOCKER_TESTS)('array run executes with tokens verbatim (quoted arg survives)', async () => {
     const r = await runTask('T-0001', [
       { id: 'cmd', type: 'cmd', run: ['node', '-e', 'process.exit(process.argv[1] === "a b" ? 0 : 1)', 'a b'] },
     ]);
@@ -57,7 +60,7 @@ describe('v1.3.2: cmd run as argv array', () => {
     expect(r.stdout).toContain('ALL_PASS');
   });
 
-  it('the string form of the same command fails on token split (proves the gap)', async () => {
+  it.skipIf(!DOCKER_TESTS)('the string form of the same command fails on token split (proves the gap)', async () => {
     // String form: the quoted "a b" splits into two tokens, node -e sees a
     // broken script and a stray arg — exits non-zero, verify fails.
     const r = await runTask('T-0002', [

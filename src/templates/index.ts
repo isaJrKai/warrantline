@@ -169,10 +169,11 @@ execution:
   mode: local
   acknowledged: false
   timeout_seconds: 300
+  # Must be an immutable image reference: name@sha256:<64 lowercase hex>; tags are rejected.
   docker_image: ""
-  # v1.3.2: none = cmd checks run directly on this machine (per-run HOME/TMPDIR
-  # isolation). docker = no-network container, worktree is the only visible path
-  # (requires docker_image). doctor warns when none is used outside CI.
+  # All worker-controlled command checks require the hardened Docker sandbox.
+  # Host execution is prohibited; this invariant cannot be disabled by policy.
+  # docker = no-network container with the worker worktree as its only host mount.
   sandbox: none
 allowed_commands: []
 env_passthrough: []

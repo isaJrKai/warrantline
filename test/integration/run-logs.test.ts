@@ -77,6 +77,7 @@ async function setupTaskWithCmd(repoDir: string, taskId: string, cmdRun: string,
   const policyPath = path.join(repoDir, '.baton/policy.yml');
   let policyText = await readFile(policyPath, 'utf8');
   policyText = policyText.replace(/timeout_seconds: \d+/, `timeout_seconds: ${timeoutSeconds}`);
+  policyText = policyText.replace('docker_image: ""', `docker_image: "${process.env.TORCHPASS_DOCKER_IMAGE ?? ''}"`).replace('sandbox: none', 'sandbox: docker');
   // Add the command to allowlist
   policyText = policyText.replace(
     /^allowed_commands: \[\]/m,
@@ -86,7 +87,7 @@ async function setupTaskWithCmd(repoDir: string, taskId: string, cmdRun: string,
   execSync('git add -A && git commit -m "task and policy" --allow-empty', { cwd: repoDir, stdio: 'pipe' });
 }
 
-describe('Stage 2.5 Item 2: run logs + process tree kill', () => {
+describe.skipIf(process.env.TORCHPASS_DOCKER_TESTS !== '1')('Stage 2.5 Item 2: run logs + process tree kill (Docker isolated)', () => {
   let repoDir: string;
 
   beforeEach(async () => {

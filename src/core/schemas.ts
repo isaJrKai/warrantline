@@ -151,6 +151,11 @@ export const ReportSchema = z.object({
 export type Report = z.infer<typeof ReportSchema>;
 
 // ---------- Policy ----------
+const DockerImageReferenceSchema = z.string().refine(
+  (value) => value === '' || /^[A-Za-z0-9][A-Za-z0-9./:_-]*@sha256:[a-f0-9]{64}$/.test(value),
+  { message: 'execution.docker_image must be an immutable image reference pinned by sha256 digest' },
+);
+
 export const PolicySchema = z.object({
   baton_version: z.literal(1),
   default_branch: z.string().default('main'),
@@ -159,16 +164,15 @@ export const PolicySchema = z.object({
     mode: z.enum(['local', 'docker']).default('local'),
     acknowledged: z.boolean().default(false),
     timeout_seconds: z.number().int().positive().default(300),
-    docker_image: z.string().default(''),
-    // v1.3.2: none (default) = run directly on this machine (per-run HOME/TMPDIR
-    // isolation only). docker = wrap cmd checks in a no-network container whose
-    // only mounted path is the worktree. doctor warns when none is used outside CI.
+    docker_image: DockerImageReferenceSchema.default(''),
+    // v1.3.2: none = run directly on this machine (per-run HOME/TMPDIR isolation).
+    // docker = no-network container whose only mounted path is the worktree.
     sandbox: z.enum(['none', 'docker']).default('none'),
     // zod 4: `.default({})` no longer satisfies an object schema whose output
     // type has fields, even when every field has its own inner default. The
     // explicit full default below produces the identical runtime result that
     // zod 3 derived from the inner defaults.
-  }).default({ mode: 'local', acknowledged: false, timeout_seconds: 300, docker_image: '', sandbox: 'none' }),
+  }).strict().default({ mode: 'local', acknowledged: false, timeout_seconds: 300, docker_image: '', sandbox: 'none' }),
   allowed_commands: z.array(z.string()).default([]),
   env_passthrough: z.array(z.string()).default([]),
   // P0-14: extended never_include defaults
