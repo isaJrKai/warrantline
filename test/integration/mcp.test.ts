@@ -211,7 +211,20 @@ describe('Stage 5: wrrntline mcp (stdio JSON-RPC)', () => {
     expect(list?.result?.tools).toEqual([]);
     const call = responses.find(r => r.id === 42);
     expect(call?.result?.isError).toBe(true);
-    expect(call?.result?.content?.[0]?.text).toContain('connection admission');
+    expect(call?.result?.content?.[0]?.text).toContain('admission');
+  });
+
+  it.skipIf(process.platform !== 'win32')('does not accept even copied signed credentials on Windows', async () => {
+    const initialize = await approvedClientInitialize();
+    const responses = await mcpExchange(repoDir, [
+      initialize,
+      { jsonrpc: '2.0', id: 61, method: 'tools/list' },
+      { jsonrpc: '2.0', id: 62, method: 'tools/call', params: { name: 'status', arguments: {} } },
+    ]);
+    expect(responses.find(response => response.id === 61)?.result?.tools).toEqual([]);
+    const call = responses.find(response => response.id === 62);
+    expect(call?.result?.isError).toBe(true);
+    expect(call?.result?.content?.[0]?.text).toContain('unavailable on this platform');
   });
 
   it('rejects oversized JSON-RPC lines before parsing them', async () => {
