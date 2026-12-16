@@ -2,7 +2,7 @@
 // MCP clientInfo is peer-asserted. A separate one-time bearer credential proves
 // possession of an operator-enrolled client secret, not the model vendor's identity.
 import { randomBytes, timingSafeEqual } from 'node:crypto';
-import { chmod, lstat, mkdir, readFile, rename, rm, stat, writeFile } from 'node:fs/promises';
+import { chmod, lstat, mkdir, readFile, realpath, rename, rm, stat, writeFile } from 'node:fs/promises';
 import os from 'node:os';
 import path from 'node:path';
 import { appendLedger, findLedgerChainBreak, nextEventId, readLedger } from '../services/ledger.js';
@@ -17,11 +17,28 @@ import { LedgerEventSchema, type LedgerEvent } from '../core/schemas.js';
 // returned to the CLI, written to stdout/stderr, or included in audit events.
 function mcpCredentialDirectory(): string {
   const configured = process.env.WRRNTLINE_CONFIG_DIR || process.env.TORCHPASS_CONFIG_DIR;
-  if (configured) return path.join(path.resolve(configured), 'mcp-clients');
+  if (configured) return path.resolve(path.join(configured, 'mcp-clients'));
   if (process.platform === 'win32') {
-    return path.join(process.env.APPDATA || path.join(os.homedir(), 'AppData', 'Roaming'), 'Wrrntline', 'mcp-clients');
+    return path.resolve(process.env.APPDATA || path.join(os.homedir(), 'AppData', 'Roaming'), 'Wrrntline', 'mcp-clients');
   }
-  return path.join(process.env.XDG_CONFIG_HOME || path.join(os.homedir(), '.config'), 'wrrntline', 'mcp-clients');
+  return path.resolve(process.env.XDG_CONFIG_HOME || path.join(os.homedir(), '.config'), 'wrrntline', 'mcp-clients');
+}
+
+function isPathInside(base: string, target: string): boolean {
+  const relative = path.relative(base, target);
+  return relative === '' || (relative !== '..' && !relative.startsWith('..' + path.sep) && !path.isAbsolute(relative));
+}
+
+async function assertCredentialStoreOutsideRepo(repoRoot: string, directory: string): Promise<void> {
+  const repoPath = path.resolve(repoRoot);
+  const directoryPath = path.resolve(directory);
+  if (isPathInside(repoPath, directoryPath)) {
+    throw new Error('MCP credentials must be stored outside the repository; configure WRRNTLINE_CONFIG_DIR outside the worktree');
+  }
+  const [repoReal, directoryReal] = await Promise.all([realpath(repoRoot), realpath(directory)]);
+  if (isPathInside(repoReal, directoryReal)) {
+    throw new Error('MCP credentials must resolve outside the repository; symlinked in-repository credential stores are not allowed');
+  }
 }
 
 function mcpCredentialPath(repoRoot: string, connectionId: string): string {
@@ -32,9 +49,14 @@ function mcpCredentialPath(repoRoot: string, connectionId: string): string {
 async function saveMcpClientCredential(repoRoot: string, connectionId: string, token: string): Promise<void> {
   if (!/^[A-Za-z0-9_-]{43}$/.test(token)) throw new Error('refusing to store a malformed MCP credential');
   const directory = mcpCredentialDirectory();
+  const repoPath = path.resolve(repoRoot);
+  if (isPathInside(repoPath, directory)) {
+    throw new Error('MCP credentials must be stored outside the repository; configure WRRNTLINE_CONFIG_DIR outside the worktree');
+  }
   await mkdir(directory, { recursive: true, mode: 0o700 });
   const directoryInfo = await lstat(directory);
   if (!directoryInfo.isDirectory() || directoryInfo.isSymbolicLink()) throw new Error('local MCP credential directory is not a real directory');
+  await assertCredentialStoreOutsideRepo(repoRoot, directory);
   if (process.platform !== 'win32' && typeof process.getuid === 'function' && directoryInfo.uid !== process.getuid()) {
     throw new Error('local MCP credential directory is not owned by the current OS user');
   }
@@ -59,6 +81,7 @@ export async function readMcpClientCredential(repoRoot: string, identity: McpCli
     throw error;
   }
   if (!directoryInfo.isDirectory() || directoryInfo.isSymbolicLink()) throw new Error('local MCP credential directory is not a real directory');
+  await assertCredentialStoreOutsideRepo(repoRoot, directory);
   if (process.platform !== 'win32' && (directoryInfo.mode & 0o077) !== 0) {
     throw new Error('local MCP credential directory permissions are too broad; restrict it to owner-only access');
   }
