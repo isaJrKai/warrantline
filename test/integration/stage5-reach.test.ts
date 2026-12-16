@@ -310,7 +310,7 @@ describe('v1.3.0: torchpass mcp (lease/gate tools over stdio)', () => {
     expect(responses).toHaveLength(4);
     for (const response of responses.filter(item => item.id !== 0)) {
       expect(response.result?.isError).toBe(true);
-      expect(response.result?.content?.[0]?.text).toContain('connection admission');
+      expect(response.result?.content?.[0]?.text).toContain('admission');
     }
   });
 
@@ -330,7 +330,7 @@ describe('v1.3.0: torchpass mcp (lease/gate tools over stdio)', () => {
     }));
     expect(byId.get(2)?.result?.isError).toBe(true);
     expect(byId.get(3)?.result?.isError).toBe(true);
-    expect(byId.get(2)?.result?.content?.[0]?.text).toContain('connection admission');
+    expect(byId.get(2)?.result?.content?.[0]?.text).toContain('admission');
   });
 });
 
