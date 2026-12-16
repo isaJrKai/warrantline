@@ -1,5 +1,13 @@
 # Changelog
 
+## Unreleased — MCP admission security
+
+- Enforce default-deny MCP client admission with signed per-client credentials and time-bounded read-only approval.
+- Store bearer credentials in owner-only per-user configuration files; never print or log plaintext tokens.
+- Bound unauthenticated observations and MCP request pressure; preserve approved-client reconnects during observation-cache saturation or corruption.
+- Require fresh local operator authentication for authority changes; Windows remains default-deny pending a native user-presence provider.
+
+
 ## 1.8.1 — Warrantline rebrand
 
 Renamed the distributable package and executable to `wrrntline`, updated CLI and MCP product identity, and aligned repository/release documentation. Existing `.baton/` project data remains unchanged for backward compatibility.
