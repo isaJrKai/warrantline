@@ -32,8 +32,8 @@ async function fixture() {
 }
 
 afterEach(async () => {
-  if (previousConfig === undefined) delete process.env.TORCHPASS_CONFIG_DIR;
-  else process.env.TORCHPASS_CONFIG_DIR = previousConfig;
+  if (previousConfig === undefined) delete process.env.WRRNTLINE_CONFIG_DIR;
+  else process.env.WRRNTLINE_CONFIG_DIR = previousConfig;
   await Promise.all(roots.splice(0).map(root => rm(root, { recursive: true, force: true })));
 });
 
@@ -67,7 +67,7 @@ describe('MCP client identity and admission', () => {
     expect(attempted.rows[0]?.lastDenialReason).toBe('missing credential');
     expect(attempted.rows[0]?.lastDeniedTool).toBe('status');
 
-    const enrollment = await enrollMcpClient(repo, identity.connectionId, 'Enrolled for controlled integration testing');
+    await enrollMcpClient(repo, identity.connectionId, 'Enrolled for controlled integration testing');
     expect(await readMcpClientCredential(repo, identity)).toMatch(/^[A-Za-z0-9_-]{43}$/);
 
     const beforeApproval = await mcpClientAdmission(repo, identity, await readMcpClientCredential(repo, identity));
@@ -126,7 +126,7 @@ describe('MCP client identity and admission', () => {
   it('does not let a full unverified cache block a previously approved client reconnecting', async () => {
     const { repo, identity } = await fixture();
     await recordMcpClientSeen(repo, identity);
-    const enrollment = await enrollMcpClient(repo, identity.connectionId, 'Enroll client before observation flood');
+    await enrollMcpClient(repo, identity.connectionId, 'Enroll client before observation flood');
     await approveMcpConnection(repo, identity.connectionId, 'Approve client before observation flood', 1);
     const ledgerBefore = await readFile(path.join(repo, 'project-memory/ledger.jsonl'), 'utf8');
 
@@ -156,7 +156,7 @@ describe('MCP client identity and admission', () => {
   it('keeps signed admission working when the non-authoritative observation cache is corrupt', async () => {
     const { repo, identity } = await fixture();
     await recordMcpClientSeen(repo, identity);
-    const enrollment = await enrollMcpClient(repo, identity.connectionId, 'Enroll client for cache corruption test');
+    await enrollMcpClient(repo, identity.connectionId, 'Enroll client for cache corruption test');
     await approveMcpConnection(repo, identity.connectionId, 'Approve client for cache corruption test', 1);
 
     const observationPath = path.join(repo, '.baton', 'mcp-observations.json');
@@ -187,7 +187,7 @@ describe('MCP client identity and admission', () => {
   it('fails closed when the signed ledger is modified', async () => {
     const { repo, identity } = await fixture();
     await recordMcpClientSeen(repo, identity);
-    const enrollment = await enrollMcpClient(repo, identity.connectionId, 'Enrolled for integrity test');
+    await enrollMcpClient(repo, identity.connectionId, 'Enrolled for integrity test');
     await approveMcpConnection(repo, identity.connectionId, 'Read-only integrity test access', 1);
 
     const ledgerPath = path.join(repo, 'project-memory/ledger.jsonl');
