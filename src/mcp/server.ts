@@ -2,13 +2,11 @@
 // Spec §5/§15: the MCP server consumes the same ledger, schemas, and CLI core.
 // Transport: stdio, newline-delimited JSON-RPC 2.0 (per MCP spec). No SDK dependency.
 //
-// Inspection tools are read-only. get_packet issues a packet and writes a ledger event;
-// lease_take and lease_release mutate lease state and write ledger events. The MCP
-// annotations expose this distinction to clients. Verify is NOT exposed because it
-// executes untrusted worker code (G21) and must stay under a trusted operator.
+// The MCP surface is inspection-only. Packet issuance and lease mutations remain
+// available through the trusted local CLI, not model-facing MCP. Verify is absent
+// because it executes untrusted worker code and must stay with a trusted operator.
 // Every response is text content; errors are reported as isError text, never thrown.
 import * as readline from 'node:readline';
-import { packet } from '../commands/packet.js';
 import { taskList, taskShow } from '../commands/task.js';
 import { status, formatStatusOutput } from '../commands/status.js';
 import { stale, formatStaleTable } from '../commands/stale.js';
@@ -18,11 +16,9 @@ import { search, searchFiles } from '../commands/search.js';
 import { next } from '../commands/next.js';
 import { done } from '../commands/done.js';
 import { workers } from '../commands/workers.js';
-import { leaseTake, leaseRelease, leaseList } from '../commands/lease.js';
+import { leaseList } from '../commands/lease.js';
 import { computeGrowth, formatGrowthText } from '../commands/growth.js';
 import { gate } from '../commands/gate.js';
-import { readFile } from 'node:fs/promises';
-import path from 'node:path';
 import { WARRANTLINE_VERSION } from '../version.js';
 
 const SERVER_VERSION = WARRANTLINE_VERSION;
@@ -71,34 +67,12 @@ const TOOLS: ToolDef[] = [
     handler: async (args, repoRoot) => taskShow(repoRoot, String(args.task_id)),
   },
   {
-    name: 'get_packet',
-    description: 'Compile (issue) the work packet for a locked task — the exact context brief a worker model should receive. Writes the packet to project-memory/packets/ and records packet_issued in the ledger.',
-    inputSchema: {
-      type: 'object',
-      properties: {
-        task_id: { type: 'string', description: 'task ID, e.g. T-0001' },
-        budget: { type: 'number', description: 'optional token budget override' },
-      },
-      required: ['task_id'],
-    },
-    handler: async (args, repoRoot) => {
-      const result = await packet(repoRoot, String(args.task_id), {
-        budget: typeof args.budget === 'number' ? args.budget : undefined,
-      });
-      if (!result.outputPath) {
-        throw new Error('packet compiled but no output path was returned');
-      }
-      const text = await readFile(result.outputPath, 'utf8');
-      const header = `# packet: ${result.outputPath}\n# tokens: ~${result.tokensUsed}/${result.budget}  sha256: ${result.packetSha}\n# omitted: ${result.omitted.length > 0 ? result.omitted.join(', ') : 'none'}\n\n`;
-      return header + text;
-    },
-  },
-  {
     name: 'status',
     description: 'Project status summary: task counts by status, stale claims, items needing attention, base commit.',
     inputSchema: { type: 'object', properties: {} },
     handler: async (_args, repoRoot) => {
-      const result = await status(repoRoot, {});
+      // MCP inspection must not refresh or rewrite operator-owned project state.
+      const result = await status(repoRoot, { writeState: false });
       return formatStatusOutput(result, true);
     },
   },
@@ -212,29 +186,6 @@ const TOOLS: ToolDef[] = [
     },
   },
   {
-    name: 'lease_take',
-    description: 'Take an exclusive area lease for a task (T-xxxx) before starting work. Refused if an overlapping lease is active. Writes lease_acquired to the ledger.',
-    inputSchema: {
-      type: 'object',
-      properties: {
-        task_id: { type: 'string', pattern: '^T-\\d{4}$' },
-        worker: { type: 'string', description: 'worker identity (agent name/id)' },
-        ttl_minutes: { type: 'number', description: 'lease TTL in minutes (default 120)' },
-        allow_branch: { type: 'boolean' },
-      },
-      required: ['task_id', 'worker'],
-      additionalProperties: false,
-    },
-    handler: async (args, repoRoot) => {
-      const result = await leaseTake(repoRoot, String(args.task_id), {
-        worker: String(args.worker),
-        ttlMinutes: typeof args.ttl_minutes === 'number' ? Math.max(1, Math.floor(args.ttl_minutes)) : 120,
-        allowBranch: args.allow_branch === true,
-      });
-      return JSON.stringify({ leased: true, ...result }, null, 2);
-    },
-  },
-  {
     name: 'lease_list',
     description: 'List active (unexpired, unreleased) area leases. Read-only.',
     inputSchema: { type: 'object', properties: {}, additionalProperties: false },
@@ -242,27 +193,6 @@ const TOOLS: ToolDef[] = [
       const leases = await leaseList(repoRoot);
       if (leases.length === 0) return 'No active leases.';
       return JSON.stringify(leases, null, 2);
-    },
-  },
-  {
-    name: 'lease_release',
-    description: 'Release the area lease on a task (T-xxxx). Writes lease_released to the ledger.',
-    inputSchema: {
-      type: 'object',
-      properties: {
-        task_id: { type: 'string', pattern: '^T-\\d{4}$' },
-        reason: { type: 'string' },
-        allow_branch: { type: 'boolean' },
-      },
-      required: ['task_id', 'reason'],
-      additionalProperties: false,
-    },
-    handler: async (args, repoRoot) => {
-      const result = await leaseRelease(repoRoot, String(args.task_id), {
-        reason: String(args.reason),
-        allowBranch: args.allow_branch === true,
-      });
-      return JSON.stringify({ released: true, ...result }, null, 2);
     },
   },
   {
@@ -305,16 +235,19 @@ const READ_ONLY_TOOLS = new Set([
 
 function toolListResult() {
   return {
-    tools: TOOLS.map(t => ({
+    tools: TOOLS.filter(t => READ_ONLY_TOOLS.has(t.name)).map(t => ({
       name: t.name,
       description: t.description,
       inputSchema: t.inputSchema,
-      annotations: { readOnlyHint: READ_ONLY_TOOLS.has(t.name) },
+      annotations: { readOnlyHint: true },
     })),
   };
 }
 
 async function callTool(name: string, args: Record<string, unknown>, repoRoot: string) {
+  if (!READ_ONLY_TOOLS.has(name)) {
+    return { content: [{ type: 'text', text: 'tool is not authorized for the read-only MCP interface' }], isError: true };
+  }
   const tool = TOOLS.find(t => t.name === name);
   if (!tool) {
     return { content: [{ type: 'text', text: `unknown tool: ${name}` }], isError: true };
@@ -385,8 +318,7 @@ export async function runMcpServer(repoRoot: string): Promise<void> {
         const name = String(params.name ?? '');
         const args = (params.arguments ?? {}) as Record<string, unknown>;
         pending++;
-        // Serialize tool calls: get_packet, lease_take and lease_release write the
-        // ledger; serial execution preserves deterministic event allocation.
+        // Serialize calls to keep output ordering deterministic.
         toolQueue = toolQueue
           .then(() => callTool(name, args, repoRoot))
           .then(result => writeMessage({ jsonrpc: '2.0', id, result }))
