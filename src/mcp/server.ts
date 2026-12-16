@@ -540,9 +540,10 @@ export async function runMcpServer(repoRoot: string): Promise<void> {
         return;
       case 'tools/list':
         enqueue(id, async () => {
-          const guarded = clientIdentity
+          const supportedAdmissionPlatform = process.platform === 'linux' || process.platform === 'darwin';
+          const guarded = clientIdentity && supportedAdmissionPlatform
             ? await withMcpClientAdmission(repoRoot, clientIdentity, await readMcpClientCredential(repoRoot, clientIdentity), async () => toolListResult())
-            : { allowed: false as const, decision: { allowed: false, status: 'UNVERIFIED' as const, reason: 'MCP initialize with clientInfo is required' } };
+            : { allowed: false as const, decision: { allowed: false, status: 'BLOCKED' as const, reason: supportedAdmissionPlatform ? 'MCP initialize with clientInfo is required' : 'MCP admission is unavailable on this platform; native operator approval and protected credential storage are not implemented' } };
           if (!guarded.allowed) {
             await auditDenial('tools/list', guarded.decision.reason);
             writeMessage({
@@ -562,11 +563,12 @@ export async function runMcpServer(repoRoot: string): Promise<void> {
           ? params.arguments
           : {};
         enqueue(id, async () => {
-          const guarded = clientIdentity
+          const supportedAdmissionPlatform = process.platform === 'linux' || process.platform === 'darwin';
+          const guarded = clientIdentity && supportedAdmissionPlatform
             ? await withMcpClientAdmission(repoRoot, clientIdentity, await readMcpClientCredential(repoRoot, clientIdentity), async () => {
                 return callTool(name, args, repoRoot);
               })
-            : { allowed: false as const, decision: { allowed: false, status: 'UNVERIFIED' as const, reason: 'MCP initialize with clientInfo is required' } };
+            : { allowed: false as const, decision: { allowed: false, status: 'BLOCKED' as const, reason: supportedAdmissionPlatform ? 'MCP initialize with clientInfo is required' : 'MCP admission is unavailable on this platform; native operator approval and protected credential storage are not implemented' } };
           if (!guarded.allowed) {
             await auditDenial('tools/call', guarded.decision.reason, name);
             writeMessage({
