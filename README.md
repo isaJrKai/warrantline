@@ -102,7 +102,7 @@ Any MCP client (Claude Desktop, Cursor, your own agent) can consume the project 
 
 The current MCP implementation exposes a fixed read-only inspection allowlist: `list_tasks`, `get_task`, `status`, `stale`, `conflicts`, `doctor`, `search_events`, `search_files`, `next_task`, `project_done`, `list_workers`, `lease_list`, `gate`, and `growth_summary`. Packet issuance, lease mutation, and verification are not exposed through MCP.
 
-**Admission is default-deny.** The first local launch records a bounded, peer-asserted client observation; it does not grant access. On supported Linux/macOS terminals, first launch the MCP client once; it will be denied while its peer-asserted identity is recorded. Then create a ledger signing key (once), inspect the connection ID, enroll it, and approve the fixed read-only scope:
+**Admission is default-deny.** The first local launch records a bounded, peer-asserted client observation; it does not grant access. Run authority-changing commands in a trusted local terminal, not an AI-controlled terminal. On supported Linux/macOS terminals, first launch the MCP client once; it will be denied while its peer-asserted identity is recorded. Then create a ledger signing key (once), inspect the connection ID, enroll it, and approve the fixed read-only scope:
 
 ```bash
 wrrntline ledger keygen
