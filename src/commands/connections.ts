@@ -177,6 +177,13 @@ async function writeMcpObservationsUnlocked(repoRoot: string, observations: McpO
   }
 }
 
+async function removeMcpObservationUnlocked(repoRoot: string, connectionId: string): Promise<void> {
+  const observations = await readMcpObservationsUnlocked(repoRoot);
+  const remaining = observations.filter(item => item.connectionId !== connectionId);
+  if (remaining.length !== observations.length) await writeMcpObservationsUnlocked(repoRoot, remaining);
+}
+
+
 async function observeMcpClientUnlocked(
   repoRoot: string,
   identity: McpClientIdentity,
@@ -591,11 +598,14 @@ export async function enrollMcpClient(
   return withLock(repoRoot, async () => {
     const inventory = await loadConnectionInventoryUnlocked(repoRoot);
     if (inventory.integrityIssues.length > 0) throw new Error(`cannot enroll while ledger integrity is in doubt: ${inventory.integrityIssues[0]}`);
+    // Preflight cache integrity before even looking up an unverified cached identity.
+    // A corrupt cache must not leave a partial credential or ledger mutation.
+    await readMcpObservationsUnlocked(repoRoot);
     const row = inventory.rows.find(r => r.connectionId === connectionId);
     if (!row || row.status === 'SUSPICIOUS') throw new Error('connection must be observed and non-suspicious before enrollment');
-    // Preflight the non-authoritative cache before any credential or ledger mutation.
-    // Corrupt cache state must never leave a rotated signed credential without a usable secret.
-    await readMcpObservationsUnlocked(repoRoot);
+    // Remove the unverified cache slot before appending the signed identity. If this
+    // cache update fails, no credential or ledger event has been written.
+    await removeMcpObservationUnlocked(repoRoot, row.connectionId);
     if (row.credentialFingerprint && row.status !== 'REVOKED') {
       throw new Error('client already has an enrolled credential; revoke it before re-enrolling');
     }
