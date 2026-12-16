@@ -337,12 +337,12 @@ async function callTool(name: string, args: unknown, repoRoot: string) {
 const MAX_MCP_RESPONSE_BYTES = 256 * 1024;
 
 function writeMessage(obj: unknown): void {
-  let serialized = JSON.stringify(obj);
+  let serialized = JSON.stringify(obj) ?? 'null';
   if (Buffer.byteLength(serialized, 'utf8') + 1 > MAX_MCP_RESPONSE_BYTES) {
     if (isRecord(obj) && isRecord(obj.result) && Array.isArray(obj.result.content)) {
       const firstText = obj.result.content.find(item => isRecord(item) && typeof item.text === 'string');
       if (isRecord(firstText) && typeof firstText.text === 'string') {
-        const marker = '\\n\\n[Warrantline: response truncated at 256 KiB]';
+        const marker = String.fromCharCode(10, 10) + '[Warrantline: response truncated at 256 KiB]';
         const source = Buffer.from(firstText.text, 'utf8');
         let low = 0;
         let high = source.length;
