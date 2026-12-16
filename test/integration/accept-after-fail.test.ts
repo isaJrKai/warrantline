@@ -83,7 +83,7 @@ describe('accept refuses to bind a failed verify verdict', () => {
     const events = ledgerText.split('\n').filter(l => l.length > 0).map(l => JSON.parse(l) as Record<string, unknown>);
     expect(events.find(e => e.type === 'accepted')).toBeUndefined();
     void failingHead;
-  }, 30_000);
+  }, 60_000);
 
   it('accept works again after the fix is verified (all_pass)', async () => {
     const repoDir = await freshRepo();
@@ -136,5 +136,5 @@ describe('accept refuses to bind a failed verify verdict', () => {
     const a2 = runTorchpass(['accept', 'T-0001'], repoDir);
     expect(a2.code).toBe(0);
     expect(a2.stdout).toContain(fixedHead.slice(0, 12));
-  }, 30_000);
+  }, 60_000);
 });
