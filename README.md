@@ -142,7 +142,7 @@ The orchestrator is deterministic tooling around the same ledger — no AI in th
 
 - `protected_paths` in `.baton/policy.yml` (default: `test/**`, `tests/**`, `**/*.test.*`, `**/*.spec.*`) lists the files workers are judged by.
 - If a worker modifies a protected file and the task does not set `allow_protected`, verify **restores the merge-base versions into the worktree before running any check** — so cmd/grep/file_exists checks always judge the locked tests, never the worker's edits — and adds a failing `protected_paths` row to the verdict.
-- A task that legitimately changes tests says so up front: `wrrntline task new "... " --allow-protected`. Verify then judges with the worker's versions and shows a passing `protected_paths` row with a note. The flag lives in the task front matter, inside the lock hash.
+- A task that legitimately changes tests says so up front: `wrrntline task new "..." --allow-protected`. Verify then judges with the worker's versions and shows a passing `protected_paths` row with a note. The flag lives in the task front matter, inside the lock hash.
 
 ## Merging diverged branches (v1.3.1)
 
