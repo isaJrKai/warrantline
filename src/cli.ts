@@ -729,8 +729,9 @@ function requireFreshOperatorAuthentication(): void {
   // executable would turn the approval check into a spoofable shell command.
   // Both supported platforms provide the system sudo at this fixed path.
   const sudoPath = '/usr/bin/sudo';
-  // The model/client may be able to control a pseudo-terminal. A typed phrase is
-  // not an independent approval factor. Require a fresh OS sudo password prompt.
+  // A model/client may control its own pseudo-terminal. Operators must run these
+  // commands in a trusted local terminal; a typed phrase is not an independent
+  // factor. Require a fresh OS sudo password prompt.
   // Unsupported platforms fail closed until a native user-presence provider exists.
   if (process.platform !== 'linux' && process.platform !== 'darwin') {
     throw new Error('operator authentication is not implemented for this platform; no connection authority change was made');
