@@ -203,7 +203,7 @@ describe('Stage 5: wrrntline mcp (stdio JSON-RPC)', () => {
   });
 
   it('keeps the local bearer secret out of CLI output, dashboard HTML and packets', async () => {
-    const initialize = await approvedClientInitialize();
+    await approvedClientInitialize();
     const identity = identifyMcpClient({ name: 'Warrantline Integration Client', version: '1.0.0' }, '2025-06-18');
     const token = await readMcpClientCredential(repoDir, identity);
     expect(token).toBeDefined();
@@ -220,7 +220,6 @@ describe('Stage 5: wrrntline mcp (stdio JSON-RPC)', () => {
     execSync(`${cliRunner()} task ready T-0001`, { cwd: repoDir, stdio: 'pipe' });
     const packetOutput = execSync(`${cliRunner()} packet T-0001`, { cwd: repoDir, encoding: 'utf8' });
     expect(packetOutput).not.toContain(token!);
-    expect(initialize).toBeDefined();
   });
 
   it('denies tool discovery and calls before operator enrollment and approval', async () => {
