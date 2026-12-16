@@ -15,6 +15,11 @@ export default defineConfig({
       provider: 'v8',
       reporter: ['text', 'html', 'lcov'],
       reportsDirectory: 'coverage',
+      // Keep the existing CLI coverage ratchet scoped to the CLI and its guard
+      // scripts. The separate Angular workspace is typechecked and tested by
+      // apps/workspace/tests/contracts.test.ts and its own CI workflow; adding
+      // its files to this denominator would count them as 0% in the CLI run.
+      include: ['src/**/*.ts', 'scripts/**/*.js'],
       // Ratchet (v1.6.0): thresholds are pinned at the measured baseline
       // (24.29 stmts/lines, 73.52 branches, 38.81 funcs) with ~1pt headroom.
       // POLICY: these numbers may only move UP. Note the measured in-process

@@ -269,6 +269,14 @@ project-memory/
 - [Stage 0 Trial Report](docs/stage0-trial-report.md) — three real handoffs done by hand; two real defects caught by checks; gate questions answered honestly, limitations included.
 - [Security policy](SECURITY.md) · [Contributing](CONTRIBUTING.md) · [Support](SUPPORT.md) · [Code of Conduct](CODE_OF_CONDUCT.md) · [Release and npm deployment](docs/release.md)
 
+## Hosted workspace preview
+
+The separate [Warrantline Workspace](https://warrantline-lab.vercel.app/) is an experimental hosted surface, not a replacement for the local-first CLI.
+
+The current hosted build supports browser-local request drafts and an operator-only panel for a fixed set of checks against Warrantline's own `main` branch. GitHub OAuth, user accounts, customer repository access, AI dispatch, persistent workspaces, task approvals, evidence storage, code changes and customer deployments are not implemented. Empty sections are intentionally shown as empty; no activity is fabricated.
+
+The hosted interface does not ingest or publish a user's `.baton/` or `project-memory/` data. The CLI, signed event ledger and generated local dashboard remain the authoritative Warrantline product. See [workspace scope and security boundary](docs/workspace.md).
+
 ## Development
 
 ```bash

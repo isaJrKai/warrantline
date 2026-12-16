@@ -1,0 +1,420 @@
+<div class="app-shell">
+  <aside class="sidebar" aria-label="Warrantline navigation">
+    <div class="brand-lockup">
+      <div class="brand-mark" aria-hidden="true">
+        <svg viewBox="0 0 40 44" role="img">
+          <path d="M20 2.5 36 8v12.2c0 9.6-6.1 16.2-16 21.2C10.1 36.4 4 29.8 4 20.2V8L20 2.5Z"/>
+          <path d="m12.5 21.5 5.1 5.1L28 15.8"/>
+        </svg>
+      </div>
+      <div>
+        <div class="brand-name">Warrantline</div>
+        <div class="brand-tagline">Build. Verify. Trust.</div>
+      </div>
+    </div>
+
+    <div class="sidebar-section-label">Workspace</div>
+    <nav class="primary-nav">
+      @for (item of navigation; track item.id) {
+        <button
+          class="nav-item"
+          type="button"
+          [class.active]="activeView() === item.id"
+          [attr.aria-current]="activeView() === item.id ? 'page' : null"
+          (click)="navigate(item.id)"
+        >
+          @switch (item.id) {
+            @case ('overview') {
+              <svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="3" width="7" height="7" rx="1.5"/><rect x="14" y="3" width="7" height="7" rx="1.5"/><rect x="3" y="14" width="7" height="7" rx="1.5"/><rect x="14" y="14" width="7" height="7" rx="1.5"/></svg>
+            }
+            @case ('projects') {
+              <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 7.5A2.5 2.5 0 0 1 5.5 5h4l2 2h7A2.5 2.5 0 0 1 21 9.5v8a2.5 2.5 0 0 1-2.5 2.5h-13A2.5 2.5 0 0 1 3 17.5Z"/></svg>
+            }
+            @case ('work') {
+              <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M8 4H5.5A2.5 2.5 0 0 0 3 6.5v12A2.5 2.5 0 0 0 5.5 21h13a2.5 2.5 0 0 0 2.5-2.5V9l-5-5h-3"/><path d="M15 4v5h5M8 13h8M8 17h6"/></svg>
+            }
+            @case ('approvals') {
+              <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3 21 7v5.5c0 4.5-3.3 7.2-9 9.5-5.7-2.3-9-5-9-9.5V7Z"/><path d="m8 12 2.5 2.5L16 9"/></svg>
+            }
+            @case ('evidence') {
+              <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7 3h7l5 5v13H7a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2Z"/><path d="M14 3v5h5M9 13h6M9 17h6"/></svg>
+            }
+            @case ('settings') {
+              <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="3"/><path d="m19.4 15 .1.1 1.2 1-1.5 2.6-1.5-.6a8 8 0 0 1-1.8 1l-.3 1.6h-3l-.3-1.6a8 8 0 0 1-1.8-1l-1.5.6-1.5-2.6 1.2-1a8 8 0 0 1 0-2l-1.2-1 1.5-2.6 1.5.6a8 8 0 0 1 1.8-1l.3-1.6h3l.3 1.6a8 8 0 0 1 1.8 1l1.5-.6 1.5 2.6-1.2 1a8 8 0 0 1 0 2Z"/></svg>
+            }
+          }
+          <span>{{ item.label }}</span>
+        </button>
+      }
+    </nav>
+
+    <div class="sidebar-spacer"></div>
+
+    <div class="workspace-boundary">
+      <div class="boundary-icon" aria-hidden="true">
+        <svg viewBox="0 0 24 24"><path d="M12 3 21 7v5.5c0 4.5-3.3 7.2-9 9.5-5.7-2.3-9-5-9-9.5V7Z"/><path d="m8 12 2.5 2.5L16 9"/></svg>
+      </div>
+      <div>
+        <strong>Local-first product</strong>
+        <span>Hosted preview · no repository connected</span>
+      </div>
+    </div>
+    <div class="sidebar-footer">Guided workspace · Warrantline</div>
+  </aside>
+
+  <main class="main-area">
+    <header class="topbar">
+      <div class="breadcrumb">
+        <span>Workspace</span>
+        <span class="breadcrumb-separator">/</span>
+        <strong>{{ pageTitle() }}</strong>
+      </div>
+      <div class="topbar-actions">
+        <span class="local-status"><span class="status-dot"></span> Workspace</span>
+        <button class="developer-toggle" type="button" (click)="toggleDeveloperView()" [attr.aria-expanded]="developerViewOpen()">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="m8 8-4 4 4 4M16 8l4 4-4 4M14 5l-4 14"/></svg>
+          {{ developerViewOpen() ? 'Hide developer view' : 'Developer view' }}
+        </button>
+      </div>
+    </header>
+
+    <div class="page-content">
+      @if (activeView() === 'overview') {
+        <section class="page-heading">
+          <div>
+            <div class="eyebrow">A more understandable way to work with software</div>
+            <h1>Make the next change<br>with confidence.</h1>
+            <p>Start with a request draft. This hosted build does not connect repositories or dispatch AI agents; the developer view runs only a fixed set of sandboxed checks.</p>
+          </div>
+          <div class="heading-status">
+            <span class="status-indicator status-muted"></span>
+            <span>Project not connected</span>
+          </div>
+        </section>
+
+        <section class="workspace-grid">
+          <article class="surface request-surface">
+            <div class="section-heading">
+              <div>
+                <div class="eyebrow">Start with your goal</div>
+                <h2>What would you like to work on?</h2>
+                <p>Use your own words. You do not need to know commands or code.</p>
+              </div>
+              <div class="section-number">01</div>
+            </div>
+
+            <form [formGroup]="requestForm" (ngSubmit)="reviewRequest()" novalidate>
+              <label for="request-summary">Describe the outcome you want</label>
+              <textarea
+                id="request-summary"
+                formControlName="summary"
+                rows="5"
+                maxlength="2000"
+                placeholder="For example: Inspect my application for security problems and explain what needs attention."
+                aria-describedby="request-help request-count"
+              ></textarea>
+              <div class="field-meta">
+                <span id="request-help">Do not include passwords, API keys or access tokens.</span>
+                <span id="request-count">{{ summaryLength }} / 2000</span>
+              </div>
+
+              <label for="request-intent" class="intent-label">How should Warrantline begin?</label>
+              <select id="request-intent" formControlName="intent">
+                <option value="inspect">Inspect first — make no changes</option>
+                <option value="propose_change">Prepare a proposed change — do not apply it</option>
+              </select>
+
+              <div class="plain-language-note">
+                <span class="note-icon" aria-hidden="true">i</span>
+                <span>This is a plain-language request, not a terminal command. Nothing can run from this form.</span>
+              </div>
+
+              @if (requestFeedback()) {
+                <p class="form-feedback" role="status">{{ requestFeedback() }}</p>
+              }
+
+              <div class="form-actions">
+                <button class="primary-button" type="submit">
+                  Review request
+                  <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12h14M13 6l6 6-6 6"/></svg>
+                </button>
+                <span class="action-caption">Draft only · no execution</span>
+              </div>
+            </form>
+
+            @if (requestDraft(); as draft) {
+              <div class="draft-review" aria-live="polite">
+                <div class="draft-header">
+                  <div>
+                    <div class="eyebrow">Local draft</div>
+                    <h3>Request ready for review</h3>
+                  </div>
+                  <span class="draft-status">Not sent</span>
+                </div>
+                <p class="draft-summary">{{ draft.summary }}</p>
+                <div class="draft-meta">
+                  <span>{{ draft.intent === 'inspect' ? 'Inspect only' : 'Prepare a proposal' }}</span>
+                  <span>No repository selected</span>
+                </div>
+                <div class="draft-actions">
+                  <button class="text-button" type="button" (click)="clearDraft()">Discard draft</button>
+                  <button class="secondary-button" type="button" (click)="openConnectDialog()">View GitHub status</button>
+                </div>
+              </div>
+            }
+          </article>
+
+          <div class="side-column">
+            <article class="surface connection-surface">
+              <div class="eyebrow">Project connection</div>
+              <div class="github-lockup">
+                <div class="github-mark" aria-hidden="true">
+                  <svg viewBox="0 0 24 24"><path d="M12 .9A11.1 11.1 0 0 0 8.5 22.5c.6.1.8-.3.8-.6v-2.1c-3.3.7-4-1.4-4-1.4-.5-1.3-1.2-1.6-1.2-1.6-1-.7.1-.7.1-.7 1.1.1 1.7 1.1 1.7 1.1 1 .1.9 2.2 3.7 1.6.1-.7.4-1.2.7-1.5-2.7-.3-5.5-1.3-5.5-6A4.7 4.7 0 0 1 6 8c-.1-.3-.5-1.5.1-3.1 0 0 1-.3 3.3 1.2a11.4 11.4 0 0 1 6 0c2.3-1.5 3.3-1.2 3.3-1.2.6 1.6.2 2.8.1 3.1a4.7 4.7 0 0 1 1.2 3.3c0 4.7-2.8 5.7-5.5 6 .4.3.7 1 .7 2v2.6c0 .3.2.7.8.6A11.1 11.1 0 0 0 12 .9Z"/></svg>
+                </div>
+                <div>
+                  <h2>GitHub</h2>
+                  <span>Not connected</span>
+                </div>
+              </div>
+              <p>GitHub integration is not connected in this build. No repository permissions have been requested.</p>
+              <button class="secondary-button full-width" type="button" (click)="openConnectDialog()">View connection status</button>
+              <div class="connection-footnote">
+                <span class="status-indicator status-muted"></span>
+                No account or repository permissions granted
+              </div>
+            </article>
+
+            <article class="surface safety-surface">
+              <div class="eyebrow">Control by design</div>
+              <h2>Nothing happens behind your back.</h2>
+              <ul class="safety-list">
+                <li><span class="safety-check">1</span><span><strong>Understand</strong><small>See the plan in ordinary language.</small></span></li>
+                <li><span class="safety-check">2</span><span><strong>Approve</strong><small>Allow only the specific action requested.</small></span></li>
+                <li><span class="safety-check">3</span><span><strong>Verify</strong><small>Check evidence before work is called complete.</small></span></li>
+              </ul>
+            </article>
+          </div>
+        </section>
+
+        <section class="lower-grid">
+          <article class="surface empty-activity">
+            <div class="lower-heading">
+              <div>
+                <div class="eyebrow">Workspace activity</div>
+                <h2>Nothing is running</h2>
+              </div>
+              <span class="quiet-label">No activity recorded</span>
+            </div>
+            <div class="empty-state">
+              <div class="empty-icon" aria-hidden="true">
+                <svg viewBox="0 0 24 24"><path d="M4 5.5A2.5 2.5 0 0 1 6.5 3h11A2.5 2.5 0 0 1 20 5.5v13a2.5 2.5 0 0 1-2.5 2.5h-11A2.5 2.5 0 0 1 4 18.5Z"/><path d="M8 9h8M8 13h5"/></svg>
+              </div>
+              <div>
+                <strong>Your project activity will appear here.</strong>
+                <p>Tasks, approvals and verified results will be shown as they actually occur.</p>
+              </div>
+            </div>
+          </article>
+
+          <article class="surface evidence-preview">
+            <div class="eyebrow">Evidence record</div>
+            <h2>Proof, not promises.</h2>
+            <p>Warrantline will distinguish what a worker reported from what the verification engine actually checked.</p>
+            <div class="evidence-empty">No evidence events recorded in this workspace.</div>
+          </article>
+        </section>
+      } @else {
+        <section class="page-heading secondary-page-heading">
+          <div>
+            <div class="eyebrow">Warrantline workspace</div>
+            <h1>{{ pageTitle() }}</h1>
+            <p>{{ pageDescription() }}</p>
+          </div>
+          <span class="empty-page-status">Not connected</span>
+        </section>
+
+        <section class="surface section-empty-page">
+          @switch (activeView()) {
+            @case ('projects') {
+              <div class="large-empty-icon" aria-hidden="true">01</div>
+              <h2>No projects connected</h2>
+              <p>Connect GitHub, then choose the exact repositories Warrantline may access.</p>
+              <button class="primary-button" type="button" (click)="openConnectDialog()">View connection status</button>
+            }
+            @case ('work') {
+              <div class="large-empty-icon" aria-hidden="true">02</div>
+              <h2>No work in progress</h2>
+              <p>Requests will appear here after a project is connected and a plan is prepared.</p>
+              <button class="secondary-button" type="button" (click)="navigate('overview')">Create a request draft</button>
+            }
+            @case ('approvals') {
+              <div class="large-empty-icon" aria-hidden="true">03</div>
+              <h2>No approvals requested</h2>
+              <p>When an operation needs permission, Warrantline will explain its scope before asking you to approve it.</p>
+            }
+            @case ('evidence') {
+              <div class="large-empty-icon" aria-hidden="true">04</div>
+              <h2>No evidence recorded</h2>
+              <p>Only real events and verification results belong in this record. No sample activity is shown.</p>
+            }
+            @case ('settings') {
+              <div class="large-empty-icon" aria-hidden="true">05</div>
+              <h2>Workspace settings</h2>
+              <p>Connection controls and execution preferences will appear here when their secure services are implemented.</p>
+            }
+          }
+        </section>
+      }
+
+      @if (developerViewOpen()) {
+        <section class="developer-panel" aria-label="Developer view">
+          <div class="developer-panel-heading">
+            <div>
+              <div class="eyebrow">Advanced visibility</div>
+              <h2>Developer checks</h2>
+              <p>Run a known Warrantline check in a fresh, disposable cloud sandbox.</p>
+            </div>
+            <span class="runner-health">
+              <span class="status-indicator" [class.status-ready]="runnerHealthState() === 'available'" [class.status-muted]="runnerHealthState() !== 'available'"></span>
+              @switch (runnerHealthState()) {
+                @case ('checking') { Checking runner }
+                @case ('available') { Runner available }
+                @case ('unavailable') { Runner unavailable }
+                @default { Runner not checked }
+              }
+            </span>
+          </div>
+
+          @if (!runnerUnlocked()) {
+            <div class="runner-access">
+              <div>
+                <strong>Private operator access</strong>
+                <p>Enter the private console token. It is kept in this tab's memory and is never saved in browser storage.</p>
+              </div>
+              <form class="runner-access-form" [formGroup]="runnerAccessForm" (ngSubmit)="unlockRunner()">
+                <label for="runner-token">Private operator token</label>
+                <input id="runner-token" type="password" formControlName="token" autocomplete="off" placeholder="Paste private token">
+                <button class="runner-button" type="submit" [disabled]="runnerHealthState() === 'checking'">Unlock developer checks</button>
+              </form>
+            </div>
+          } @else {
+            <div class="runner-unlocked">
+              <div class="runner-session-copy">
+                <strong>Private check access is active in this tab.</strong>
+                <span>No shell command field is available. Only the listed operations can run.</span>
+              </div>
+              <button class="runner-lock-button" type="button" (click)="lockRunner()">Lock</button>
+            </div>
+
+            <div class="runner-controls">
+              <div class="runner-field">
+                <label for="runner-operation">Choose a check</label>
+                <select id="runner-operation" [value]="runnerOperation()" (change)="setRunnerOperation($any($event.target).value)">
+                  @for (item of runnerOperations; track item.id) {
+                    <option [value]="item.id">{{ item.label }}</option>
+                  }
+                </select>
+              </div>
+              <div class="runner-field">
+                <label for="runner-branch">Source branch</label>
+                <select id="runner-branch" [value]="runnerBranch()" (change)="setRunnerBranch($any($event.target).value)">
+                  @for (branch of runnerBranches; track branch) {
+                    <option [value]="branch">{{ branch }}</option>
+                  }
+                </select>
+              </div>
+              <button class="runner-button" type="button" [disabled]="runnerBusy()" (click)="reviewRunnerOperation()">Review check</button>
+            </div>
+
+            <div class="runner-operation-description">
+              <strong>{{ selectedRunnerOperation().description }}</strong>
+              <span>Operation: <code>{{ selectedRunnerOperation().commandLabel }}</code></span>
+            </div>
+
+            @if (runnerReviewOpen()) {
+              <div class="runner-review">
+                <div class="eyebrow">Review before running</div>
+                <h3>{{ selectedRunnerOperation().label }}</h3>
+                <p>Warrantline will clone <strong>isaJrKai/warrantline</strong> at <strong>{{ runnerBranch() }}</strong>, install dependencies, disable sandbox networking, and run only the approved check shown above.</p>
+                <p>No source files are changed on GitHub. No commit, push, merge or deployment is possible from this operation.</p>
+                <div class="runner-review-actions">
+                  <button class="runner-lock-button" type="button" (click)="cancelRunnerReview()">Cancel</button>
+                  <button class="runner-button" type="button" [disabled]="runnerBusy()" (click)="runApprovedCheck()">Run this check</button>
+                </div>
+              </div>
+            }
+
+            @if (runnerMessage()) {
+              <p class="runner-message" role="status">{{ runnerMessage() }}</p>
+            }
+
+            @if (runnerResult(); as result) {
+              <div class="runner-result" aria-live="polite">
+                <div class="runner-result-heading">
+                  <div>
+                    <strong>{{ result.exitCode === 0 && result.networkDisabled && result.sandboxDisposed ? 'Check passed' : 'Check did not complete cleanly' }}</strong>
+                    <span>{{ selectedRunnerOperation().label }} · {{ result.branch }} · exit code {{ result.exitCode }}</span>
+                  </div>
+                  <span class="runner-result-state" [class.runner-result-pass]="result.networkDisabled && result.sandboxDisposed">
+                    {{ !result.networkDisabled ? 'Network lockdown unconfirmed' : result.sandboxDisposed ? 'Sandbox stopped' : 'Cleanup unconfirmed' }}
+                  </span>
+                </div>
+                <div class="runner-output-label">Setup</div>
+                <pre>{{ result.setupOutput }}</pre>
+                @if (result.stdout) {
+                  <div class="runner-output-label">Standard output</div>
+                  <pre>{{ result.stdout }}</pre>
+                }
+                @if (result.stderr) {
+                  <div class="runner-output-label">Standard error</div>
+                  <pre>{{ result.stderr }}</pre>
+                }
+                @if (result.networkDisabled) {
+                  <p class="runner-result-footnote">Network lockdown was confirmed before the check ran. This output is not a verification or acceptance record in Warrantline's ledger.</p>
+                } @else {
+                  <p class="runner-result-footnote">Network lockdown was not confirmed. Treat this run as incomplete and do not rely on its result.</p>
+                }
+              </div>
+            }
+          }
+
+          @if (!runnerUnlocked() && runnerMessage()) {
+            <p class="runner-message" role="status">{{ runnerMessage() }}</p>
+          }
+        </section>
+      }
+    </div>
+
+    <footer class="main-footer">
+      <span>Warrantline · Build. Verify. Trust.</span>
+      <span>No customer repository connected · No customer-code execution</span>
+    </footer>
+  </main>
+</div>
+
+@if (connectDialogOpen()) {
+  <div class="dialog-backdrop" role="presentation" (click)="closeConnectDialog()">
+    <section
+      class="connect-dialog"
+      role="dialog"
+      aria-modal="true"
+      aria-labelledby="connect-dialog-title"
+      (click)="$event.stopPropagation()"
+      (keydown.escape)="closeConnectDialog()"
+    >
+      <div class="dialog-icon" aria-hidden="true">
+        <svg viewBox="0 0 24 24"><path d="M12 .9A11.1 11.1 0 0 0 8.5 22.5c.6.1.8-.3.8-.6v-2.1c-3.3.7-4-1.4-4-1.4-.5-1.3-1.2-1.6-1.2-1.6-.7-.1.1-.7.1-.7 1.1.1 1.7 1.1 1.7 1.1 1 .1.9 2.2 3.7 1.6.1-.7.4-1.2.7-1.5-2.7-.3-5.5-1.3-5.5-6A4.7 4.7 0 0 1 6 8c-.1-.3-.5-1.5.1-3.1 0 0 1-.3 3.3 1.2a11.4 11.4 0 0 1 6 0c2.3-1.5 3.3-1.2 3.3-1.2.6 1.6.2 2.8.1 3.1a4.7 4.7 0 0 1 1.2 3.3c0 4.7-2.8 5.7-5.5 6 .4.3.7 1 .7 2v2.6c0 .3.2.7.8.6A11.1 11.1 0 0 0 12 .9Z"/></svg>
+      </div>
+      <button class="dialog-close" type="button" aria-label="Close" (click)="closeConnectDialog()">×</button>
+      <div class="eyebrow">GitHub connection</div>
+      <h2 id="connect-dialog-title">Connect only what you choose.</h2>
+      <p>The GitHub App connection is not implemented in this build. Warrantline has not requested access, received a token or read any repository.</p>
+      <div class="permission-preview">
+        <div><span class="permission-dot permission-read"></span><span><strong>Repository inspection</strong><small>Read access, selected repositories only</small></span></div>
+        <div><span class="permission-dot permission-off"></span><span><strong>Changes and deployment</strong><small>Not included in an initial connection</small></span></div>
+      </div>
+      <div class="dialog-notice">This is an explanation only. No GitHub authorization will start from this screen.</div>
+      <button class="primary-button full-width" type="button" (click)="closeConnectDialog()">Understood</button>
+    </section>
+  </div>
+}
