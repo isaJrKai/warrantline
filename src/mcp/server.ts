@@ -375,7 +375,7 @@ function writeMessage(obj: unknown): void {
         jsonrpc: '2.0',
         id: responseId,
         error: { code: -32001, message: 'response exceeded the 256 KiB server limit' },
-      });
+      }) ?? 'null';
     }
   }
   process.stdout.write(serialized + String.fromCharCode(10));
