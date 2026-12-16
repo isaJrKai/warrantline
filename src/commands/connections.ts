@@ -566,7 +566,7 @@ async function mcpClientAdmissionUnlocked(
   if (!row || row.fingerprint !== identity.fingerprint) {
     return { allowed: false, status: 'UNVERIFIED', reason: 'connection identity is not registered' };
   }
-  if (!bearerToken) return { allowed: false, status: row.status, reason: 'missing WARRANTLINE_CONNECTION_TOKEN' };
+  if (!bearerToken) return { allowed: false, status: row.status, reason: 'no owner-only local credential is stored for this connection' };
   if (!/^[A-Za-z0-9_-]{43}$/.test(bearerToken)) {
     return { allowed: false, status: 'BLOCKED', reason: 'connection credential has invalid format' };
   }
