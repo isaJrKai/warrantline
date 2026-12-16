@@ -8,7 +8,8 @@ import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { spawn, execSync } from 'node:child_process';
 import { generateLedgerKey } from '../../src/io/ledger-signing.js';
-import { approveMcpConnection, enrollMcpClient, identifyMcpClient, recordMcpClientSeen } from '../../src/commands/connections.js';
+import { approveMcpConnection, enrollMcpClient, identifyMcpClient, readMcpClientCredential, recordMcpClientSeen } from '../../src/commands/connections.js';
+import { dashboardHtml } from '../../src/commands/dashboard-html.js';
 
 import { cliRunner, cliRunnerArgv } from '../helpers.js';
 const previousConfig = process.env.WRRNTLINE_CONFIG_DIR;
@@ -199,6 +200,27 @@ describe('Stage 5: wrrntline mcp (stdio JSON-RPC)', () => {
       ? 'operator authentication is not implemented for this platform'
       : 'requires an interactive local terminal');
     expect(await readFile(ledgerPath, 'utf8')).toBe(before);
+  });
+
+  it('keeps the local bearer secret out of CLI output, dashboard HTML and packets', async () => {
+    const initialize = await approvedClientInitialize();
+    const identity = identifyMcpClient({ name: 'Warrantline Integration Client', version: '1.0.0' }, '2025-06-18');
+    const token = await readMcpClientCredential(repoDir, identity);
+    expect(token).toBeDefined();
+
+    const connectionsOutput = execSync(`${cliRunner()} connections list`, { cwd: repoDir, encoding: 'utf8' });
+    expect(connectionsOutput).not.toContain(token!);
+
+    const dashboard = await dashboardHtml(repoDir, { out: path.join(repoDir, '.baton', 'dashboard.html') });
+    const dashboardHtmlText = await readFile(dashboard.outputPath, 'utf8');
+    expect(dashboardHtmlText).not.toContain(token!);
+
+    execSync(`${cliRunner()} task new "Credential isolation task" --touches "src/**"`, { cwd: repoDir, stdio: 'pipe' });
+    execSync('git add project-memory/tasks/T-0001.md && git commit -m "task T-0001"', { cwd: repoDir, stdio: 'pipe' });
+    execSync(`${cliRunner()} task ready T-0001`, { cwd: repoDir, stdio: 'pipe' });
+    const packetOutput = execSync(`${cliRunner()} packet T-0001`, { cwd: repoDir, encoding: 'utf8' });
+    expect(packetOutput).not.toContain(token!);
+    expect(initialize).toBeDefined();
   });
 
   it('denies tool discovery and calls before operator enrollment and approval', async () => {
