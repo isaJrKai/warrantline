@@ -37,6 +37,19 @@ describe('run() supervised cleanup hook', () => {
     expect(r.code).toBe(0);
     expect(r.cleanupError).toContain('supervisor unavailable');
   });
+
+  it('records worker process duration before a delayed cleanup hook', async () => {
+    const wallStart = Date.now();
+    const r = await run(['node', '-e', 'process.stdout.write("worker-done")'], {
+      cwd: os.tmpdir(),
+      timeoutMs: 15_000,
+      afterExit: () => new Promise(resolve => setTimeout(resolve, 300)),
+    });
+    const wallDuration = Date.now() - wallStart;
+    expect(r.code).toBe(0);
+    expect(r.durationMs).toBeGreaterThan(0);
+    expect(wallDuration - r.durationMs).toBeGreaterThanOrEqual(250);
+  });
 });
 
 describe('run() environment sandbox (v1.3.2 P1)', () => {

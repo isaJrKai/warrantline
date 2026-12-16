@@ -128,6 +128,9 @@ export function run(
       if (resolved) return;
       resolved = true;
       if (timeoutHandle) clearTimeout(timeoutHandle);
+      // Duration is the worker-controlled child process lifetime, not the
+      // subsequent trusted Docker cleanup performed by afterExit.
+      const processDurationMs = Date.now() - start;
       // A Docker CLI can be killed while its daemon-managed container survives.
       // Let the trusted supervisor clean up the named container before resolving.
       void (async () => {
@@ -141,7 +144,7 @@ export function run(
         resolve({
           code, stdout, stderr, truncated, timedOut,
           timeoutSeconds,
-          durationMs: Date.now() - start,
+          durationMs: processDurationMs,
           cleanupError,
         });
       })();
