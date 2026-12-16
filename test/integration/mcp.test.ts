@@ -39,10 +39,15 @@ async function mcpExchange(repoDir: string, requests: object[]): Promise<McpResp
       cwd: repoDir, stdio: ['pipe', 'pipe', 'pipe'], timeout: 60000,
     });
     let stdout = '';
+    let stderr = '';
     child.stdout?.on('data', d => { stdout += d.toString(); });
-    child.stderr?.on('data', () => { /* ignore */ });
+    child.stderr?.on('data', d => { stderr += d.toString(); });
     child.on('error', reject);
     child.on('close', () => {
+      if (secretToCheck) {
+        expect(stdout).not.toContain(secretToCheck);
+        expect(stderr).not.toContain(secretToCheck);
+      }
       const lines = stdout.trim().split('\n').filter(l => l.length > 0);
       for (const line of lines) expect(Buffer.byteLength(line, 'utf8') + 1).toBeLessThanOrEqual(256 * 1024);
       resolve(lines.map(l => JSON.parse(l) as McpResponse));
@@ -203,11 +208,12 @@ describe('Stage 5: wrrntline mcp (stdio JSON-RPC)', () => {
   });
 
   it('keeps the local bearer secret out of CLI output, dashboard HTML and packets', async () => {
-    await approvedClientInitialize();
+    const initialize = await approvedClientInitialize();
     const identity = identifyMcpClient({ name: 'Warrantline Integration Client', version: '1.0.0' }, '2025-06-18');
     const token = await readMcpClientCredential(repoDir, identity);
     expect(token).toBeDefined();
 
+    await mcpExchange(repoDir, [initialize, { jsonrpc: '2.0', id: 70, method: 'tools/list' }], token);
     const connectionsOutput = execSync(`${cliRunner()} connections list`, { cwd: repoDir, encoding: 'utf8' });
     expect(connectionsOutput).not.toContain(token!);
 
