@@ -5,6 +5,7 @@ import path from 'node:path';
 import {
   approveMcpConnection,
   enrollMcpClient,
+  formatConnectionInventory,
   identifyMcpClient,
   loadConnectionInventory,
   mcpClientAdmission,
@@ -71,6 +72,8 @@ describe('MCP client identity and admission', () => {
     expect(enrollment).not.toHaveProperty('token');
     const storedToken = await readMcpClientCredential(repo, identity);
     expect(storedToken).toMatch(/^[A-Za-z0-9_-]{43}$/);
+    expect(await readFile(path.join(repo, 'project-memory/ledger.jsonl'), 'utf8')).not.toContain(storedToken);
+    expect(formatConnectionInventory(await loadConnectionInventory(repo))).not.toContain(storedToken);
     const credentialDirectory = path.join(config, 'mcp-clients');
     const credentialFiles = await readdir(credentialDirectory);
     expect(credentialFiles).toHaveLength(1);
@@ -84,6 +87,11 @@ describe('MCP client identity and admission', () => {
 
     const wrongToken = await mcpClientAdmission(repo, identity, 'A'.repeat(43));
     expect(wrongToken.allowed).toBe(false);
+    const malformedToken = await mcpClientAdmission(repo, identity, 'not-a-token');
+    expect(malformedToken.allowed).toBe(false);
+    const otherIdentity = identifyMcpClient({ name: 'Different MCP Client', version: '1.2.3' }, '2025-06-18');
+    const replayedToOtherClient = await mcpClientAdmission(repo, otherIdentity, await readMcpClientCredential(repo, identity));
+    expect(replayedToOtherClient.allowed).toBe(false);
 
     const approval = await approveMcpConnection(repo, identity.connectionId, 'Read-only project inspection only', 1);
     expect(Date.parse(approval.expiresAt)).toBeGreaterThan(Date.now());
@@ -92,8 +100,12 @@ describe('MCP client identity and admission', () => {
     expect(admitted.allowed).toBe(true);
     expect(admitted.status).toBe('APPROVED');
 
-    const expired = await loadConnectionInventory(repo, Date.now() + 2 * 60 * 60 * 1000);
+    const future = Date.now() + 2 * 60 * 60 * 1000;
+    const expired = await loadConnectionInventory(repo, future);
     expect(expired.rows[0]?.status).toBe('EXPIRED');
+    const expiredAdmission = await mcpClientAdmission(repo, identity, await readMcpClientCredential(repo, identity), future);
+    expect(expiredAdmission.allowed).toBe(false);
+    expect(expiredAdmission.status).toBe('EXPIRED');
 
     await revokeMcpConnection(repo, identity.connectionId, 'Unit test revokes client access');
     const revoked = await mcpClientAdmission(repo, identity, await readMcpClientCredential(repo, identity));
