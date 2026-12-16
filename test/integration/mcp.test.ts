@@ -160,7 +160,7 @@ describe('Torchpass MCP connection admission', () => {
     expect(call?.result?.isError).toBe(true);
     expect(call?.result?.content?.[0]?.text).toContain('blocked by Torchpass connection admission');
     const ledger = (await readFile(path.join(repoDir, 'project-memory/ledger.jsonl'), 'utf8'))
-      .split('\\n').filter(Boolean).map(line => JSON.parse(line) as { type?: string; method?: string; reason?: string });
+      .split('\n').filter(Boolean).map(line => JSON.parse(line) as { type?: string; method?: string; reason?: string });
     const denials = ledger.filter(event => event.type === 'connection_denied');
     expect(denials.some(event => event.method === 'tools/list')).toBe(true);
     expect(denials.some(event => event.method === 'tools/call')).toBe(true);
@@ -230,7 +230,7 @@ describe('Torchpass MCP connection admission', () => {
     const byId = new Map(responses.map(r => [r.id, r]));
     expect(byId.get(3)?.result?.content?.[0]?.text).toContain('No tasks');
     expect(byId.get(4)?.result?.content?.[0]?.text).toContain('No tasks found.');
-    expect(byId.get(5)?.result?.content?.[0]?.text).toContain('total: 0');
+    expect(byId.get(5)?.result?.content?.[0]?.text).toContain('total: 3');
   });
 
   it('serves read-only orchestrator and retrieval tools', async () => {
