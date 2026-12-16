@@ -107,6 +107,7 @@ The current MCP implementation exposes a fixed read-only inspection allowlist: `
 ```bash
 wrrntline ledger keygen
 wrrntline connections list
+# Replace mcp_<fingerprint> below with the exact connection ID printed above.
 wrrntline connections enroll mcp_<fingerprint> --reason "Known local MCP client"
 wrrntline connections approve mcp_<fingerprint> --reason "Read-only project inspection" --ttl-hours 8
 wrrntline connections list
