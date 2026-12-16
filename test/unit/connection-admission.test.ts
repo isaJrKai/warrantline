@@ -1,5 +1,5 @@
 import { describe, it, expect, afterEach } from 'vitest';
-import { mkdtemp, mkdir, readFile, rm, writeFile } from 'node:fs/promises';
+import { mkdtemp, mkdir, readFile, readdir, rm, stat, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import {
@@ -67,8 +67,15 @@ describe('MCP client identity and admission', () => {
     expect(attempted.rows[0]?.lastDenialReason).toBe('missing credential');
     expect(attempted.rows[0]?.lastDeniedTool).toBe('status');
 
-    await enrollMcpClient(repo, identity.connectionId, 'Enrolled for controlled integration testing');
-    expect(await readMcpClientCredential(repo, identity)).toMatch(/^[A-Za-z0-9_-]{43}$/);
+    const enrollment = await enrollMcpClient(repo, identity.connectionId, 'Enrolled for controlled integration testing');
+    expect(enrollment).not.toHaveProperty('token');
+    const storedToken = await readMcpClientCredential(repo, identity);
+    expect(storedToken).toMatch(/^[A-Za-z0-9_-]{43}$/);
+    const credentialDirectory = path.join(config, 'mcp-clients');
+    const credentialFiles = await readdir(credentialDirectory);
+    expect(credentialFiles).toHaveLength(1);
+    expect((await stat(credentialDirectory)).mode & 0o077).toBe(0);
+    expect((await stat(path.join(credentialDirectory, credentialFiles[0]!))).mode & 0o077).toBe(0);
 
     const beforeApproval = await mcpClientAdmission(repo, identity, await readMcpClientCredential(repo, identity));
     expect(beforeApproval.allowed).toBe(false);
@@ -90,6 +97,16 @@ describe('MCP client identity and admission', () => {
     const revoked = await mcpClientAdmission(repo, identity, await readMcpClientCredential(repo, identity));
     expect(revoked.allowed).toBe(false);
     expect(revoked.status).toBe('REVOKED');
+  });
+
+  it('rate-limits repeated handshakes for the same unverified identity', async () => {
+    const { repo, identity } = await fixture();
+    await recordMcpClientSeen(repo, identity);
+    const observationPath = path.join(repo, '.baton', 'mcp-observations.json');
+    const original = await readFile(observationPath, 'utf8');
+    for (let index = 0; index < 100; index++) await recordMcpClientSeen(repo, identity);
+    expect(await readFile(observationPath, 'utf8')).toBe(original);
+    expect(await readFile(path.join(repo, 'project-memory/ledger.jsonl'), 'utf8')).toBe('');
   });
 
   it('bounds unauthenticated identity observations without appending to the signed ledger', async () => {
