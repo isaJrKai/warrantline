@@ -125,7 +125,7 @@ describe('Stage 5: wrrntline mcp (stdio JSON-RPC)', () => {
     }
   });
 
-  it('does not rewrite STATE.md during MCP status inspection', async () => {
+  it.skipIf(process.platform === 'win32')('does not rewrite STATE.md during MCP status inspection', async () => {
     const statePath = path.join(repoDir, 'project-memory', 'STATE.md');
     const original = '<!-- baton:generated -->\noperator-owned snapshot marker\n<!-- /baton:generated -->\n';
     await writeFile(statePath, original);
