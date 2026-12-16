@@ -291,6 +291,7 @@ describe('Stage 5: wrrntline mcp (stdio JSON-RPC)', () => {
     let stdout = '';
     child.stdout?.on('data', d => { stdout += d.toString(); });
     child.stdin?.write('this is not json\n');
+    child.stdin?.write('[]' + String.fromCharCode(10));
     child.stdin?.write(JSON.stringify({ jsonrpc: '2.0', id: 9, method: 'no/such/method' }) + '\n');
     child.stdin?.end();
     await new Promise<void>(resolve => child.on('close', () => resolve()));
