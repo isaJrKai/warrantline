@@ -16,7 +16,7 @@ npm run guard:network  # forbids network modules in src/
 npm run guard:cycles   # forbids import cycles in src/
 ```
 
-Node >= 20 (CI matrix: Ubuntu/macOS/Windows x Node 20/22/24).
+Node >= 20 (CI matrix: Ubuntu and Windows x Node 20/22/24; macOS coverage is currently deferred).
 
 ## Non-negotiable rules
 
