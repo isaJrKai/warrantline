@@ -216,6 +216,7 @@ describe('Stage 5: wrrntline mcp (stdio JSON-RPC)', () => {
     await mcpExchange(repoDir, [initialize, { jsonrpc: '2.0', id: 70, method: 'tools/list' }], token!);
     const connectionsOutput = execSync(`${cliRunner()} connections list`, { cwd: repoDir, encoding: 'utf8' });
     expect(connectionsOutput).not.toContain(token!);
+    expect(execSync('git check-ignore .baton/mcp-observations.json', { cwd: repoDir, encoding: 'utf8' })).toContain('.baton/mcp-observations.json');
 
     const dashboard = await dashboardHtml(repoDir, { out: path.join(repoDir, '.baton', 'dashboard.html') });
     const dashboardHtmlText = await readFile(dashboard.outputPath, 'utf8');
