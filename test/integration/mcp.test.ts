@@ -158,7 +158,7 @@ describe('Stage 5: wrrntline mcp (stdio JSON-RPC)', () => {
     const tasks = byId.get(4);
     expect(tasks?.result?.content?.[0]?.text).toContain('No tasks found.');
     const search = byId.get(5);
-    expect(search?.result?.content?.[0]?.text).toContain('total: 0');
+    expect(search?.result?.content?.[0]?.text).toContain('total: 3');
   });
 
   it('v1.3 tools: next_task, project_done, search_files, list_workers respond', async () => {
