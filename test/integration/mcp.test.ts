@@ -209,6 +209,19 @@ describe('Stage 5: wrrntline mcp (stdio JSON-RPC)', () => {
     expect(responses[0]?.error?.code).toBe(-32700);
   });
 
+  it('rejects null JSON-RPC IDs and unknown tool arguments', async () => {
+    const initialize = await approvedClientInitialize();
+    const responses = await mcpExchange(repoDir, [
+      initialize,
+      { jsonrpc: '2.0', id: null, method: 'ping' },
+      { jsonrpc: '2.0', id: 52, method: 'tools/call', params: { name: 'status', arguments: { unexpected: true } } },
+    ]);
+    expect(responses.some(response => response.error?.code === -32600)).toBe(true);
+    const invalidArgs = responses.find(response => response.id === 52);
+    expect(invalidArgs?.result?.isError).toBe(true);
+    expect(invalidArgs?.result?.content?.[0]?.text).toContain('unknown argument');
+  });
+
   it('caps complete JSON-RPC response lines, including serialization overhead', async () => {
     execSync(`${cliRunner()} task new "Large MCP response task" --touches "src/**"`, { cwd: repoDir, stdio: 'pipe' });
     await appendFile(path.join(repoDir, 'project-memory/tasks/T-0001.md'), String.fromCharCode(10) + 'x'.repeat(300 * 1024), 'utf8');
