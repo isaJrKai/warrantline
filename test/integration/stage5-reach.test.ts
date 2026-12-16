@@ -277,44 +277,59 @@ describe('v1.3.0: torchpass mcp (lease/gate tools over stdio)', () => {
     return { stdout: res.stdout ?? '', code: res.status ?? 1 };
   }
 
-  it('tools/list exposes the lease and gate tools', () => {
+  it('tools/list exposes only read-only inspection tools', () => {
     const res = callMcp(
       JSON.stringify({ jsonrpc: '2.0', id: 2, method: 'tools/list', params: {} }) + '\n',
       repoDir,
     );
-    const resp = JSON.parse(res.stdout.trim()) as { result: { tools: { name: string }[] } };
-    const names = resp.result.tools.map(t => t.name);
-    expect(names).toContain('lease_take');
-    expect(names).toContain('lease_list');
-    expect(names).toContain('lease_release');
-    expect(names).toContain('gate');
-    expect(names).toContain('next_task');
-    expect(names).toContain('project_done');
-    expect(names).toContain('search_files');
-    // verify is never exposed (G21)
-    expect(names).not.toContain('verify');
+    const resp = JSON.parse(res.stdout.trim()) as { result: { tools: { name: string; annotations?: { readOnlyHint?: boolean } }[] } };
+    const listed = resp.result.tools;
+    const names = listed.map(t => t.name);
+    expect(names).toHaveLength(14);
+    expect(names).toEqual(expect.arrayContaining([
+      'list_tasks', 'get_task', 'status', 'stale', 'conflicts', 'doctor',
+      'search_events', 'search_files', 'next_task', 'project_done', 'list_workers',
+      'lease_list', 'gate', 'growth_summary',
+    ]));
+    expect(listed.every(t => t.annotations?.readOnlyHint === true)).toBe(true);
+    for (const name of ['get_packet', 'lease_take', 'lease_release', 'verify']) {
+      expect(names).not.toContain(name);
+    }
   });
 
-  it('lease_take / lease_list / gate roundtrip over MCP', () => {
+  it('rejects direct MCP calls to packet and lease mutation tools', () => {
     const res = callMcp(
       [
-        JSON.stringify({ jsonrpc: '2.0', id: 1, method: 'tools/call', params: { name: 'lease_take', arguments: { task_id: 'T-0001', worker: 'agent-1' } } }),
+        JSON.stringify({ jsonrpc: '2.0', id: 1, method: 'tools/call', params: { name: 'get_packet', arguments: { task_id: 'T-0001' } } }),
+        JSON.stringify({ jsonrpc: '2.0', id: 2, method: 'tools/call', params: { name: 'lease_take', arguments: { task_id: 'T-0001', worker: 'agent-1' } } }),
+        JSON.stringify({ jsonrpc: '2.0', id: 3, method: 'tools/call', params: { name: 'lease_release', arguments: { task_id: 'T-0001', reason: 'not allowed over MCP' } } }),
+      ].join('\n') + '\n',
+      repoDir,
+    );
+    const lines = res.stdout.trim().split('\n').filter(line => line.length > 0);
+    const responses = lines.map(line => JSON.parse(line) as { result?: { isError?: boolean; content?: { text: string }[] } });
+    expect(responses).toHaveLength(3);
+    for (const response of responses) {
+      expect(response.result?.isError).toBe(true);
+      expect(response.result?.content?.[0]?.text).toContain('read-only MCP interface');
+    }
+  });
+
+  it('still serves read-only lease listing and gate inspection', () => {
+    const res = callMcp(
+      [
         JSON.stringify({ jsonrpc: '2.0', id: 2, method: 'tools/call', params: { name: 'lease_list', arguments: {} } }),
         JSON.stringify({ jsonrpc: '2.0', id: 3, method: 'tools/call', params: { name: 'gate', arguments: {} } }),
       ].join('\n') + '\n',
       repoDir,
     );
-    const lines = res.stdout.trim().split('\n').filter(l => l.length > 0);
-    const byId = new Map(lines.map(l => {
-      const r = JSON.parse(l) as { id: number; result?: { content?: { text: string }[] } };
-      return [r.id, r];
+    const lines = res.stdout.trim().split('\n').filter(line => line.length > 0);
+    const byId = new Map(lines.map(line => {
+      const response = JSON.parse(line) as { id: number; result?: { content?: { text: string }[] } };
+      return [response.id, response];
     }));
-    const leased = byId.get(1)?.result?.content?.[0]?.text ?? '';
-    expect(leased).toContain('leased');
-    const listed = byId.get(2)?.result?.content?.[0]?.text ?? '';
-    expect(listed).toContain('T-0001');
-    const gateOut = byId.get(3)?.result?.content?.[0]?.text ?? '';
-    expect(gateOut).toContain('doctor');
+    expect(byId.get(2)?.result?.content?.[0]?.text).toContain('No active leases');
+    expect(byId.get(3)?.result?.content?.[0]?.text).toContain('doctor');
   });
 });
 

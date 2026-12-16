@@ -20,7 +20,7 @@ interface StatusResult {
   conflictCount: number;
 }
 
-export async function status(repoRoot: string, opts: { verbose?: boolean; json?: boolean; baseBranch?: string } = {}): Promise<StatusResult> {
+export async function status(repoRoot: string, opts: { verbose?: boolean; json?: boolean; baseBranch?: string; writeState?: boolean } = {}): Promise<StatusResult> {
   const { events } = await readLedger(repoRoot);
   const state = replay(events);
 
@@ -63,17 +63,19 @@ export async function status(repoRoot: string, opts: { verbose?: boolean; json?:
     : 'No items need attention. Ready for new work.';
 
   // Rewrite STATE.md generated region
-  const statePath = path.join(repoRoot, 'project-memory/STATE.md');
-  try {
-    const stateText = await readFile(statePath, 'utf8');
-    if (stateText.includes(START_MARKER) && stateText.includes(END_MARKER)) {
-      const generated = formatGeneratedBlock(counts, staleCount, conflictCount, baseSha);
-      const startIdx = stateText.indexOf(START_MARKER);
-      const endIdx = stateText.indexOf(END_MARKER) + END_MARKER.length;
-      const updated = stateText.slice(0, startIdx) + generated + stateText.slice(endIdx);
-      await writeFile(statePath, updated, 'utf8');
-    }
-  } catch { /* STATE.md may not exist */ }
+  if (opts.writeState !== false) {
+    const statePath = path.join(repoRoot, 'project-memory/STATE.md');
+    try {
+      const stateText = await readFile(statePath, 'utf8');
+      if (stateText.includes(START_MARKER) && stateText.includes(END_MARKER)) {
+        const generated = formatGeneratedBlock(counts, staleCount, conflictCount, baseSha);
+        const startIdx = stateText.indexOf(START_MARKER);
+        const endIdx = stateText.indexOf(END_MARKER) + END_MARKER.length;
+        const updated = stateText.slice(0, startIdx) + generated + stateText.slice(endIdx);
+        await writeFile(statePath, updated, 'utf8');
+      }
+    } catch { /* STATE.md may not exist */ }
+  }
 
   return { counts, needsAttention, nextAction, baseSha, staleCount, conflictCount };
 }
