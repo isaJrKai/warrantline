@@ -197,12 +197,20 @@ describe('Stage 2.5 Item 2: run logs + process tree kill', () => {
     const headWithReport = execSync('git rev-parse HEAD', { cwd: repoDir, encoding: 'utf8' }).trim();
     execSync('git checkout main', { cwd: repoDir, stdio: 'pipe' });
 
-    const start = Date.now();
     const result = runTorchpass(['verify', 'T-0001', '--head', headWithReport, '--yes'], repoDir);
-    const elapsed = Date.now() - start;
     expect(result.code, 'TIMEOUT_DIAG code6 stdout<<' + result.stdout + '>> stderr<<' + result.stderr + '>>').toBe(6);
-    expect(elapsed, 'TIMEOUT_DIAG elapsed_ms=' + elapsed + ' (kill at ~2s expected; slower = flaky lane)').toBeLessThan(10000);  // Should be killed at ~2s, not 300s
-    // v1.2 §6.7: timeout says "timed out after Ns", NOT "exit null"
+
+    // Measure the timed-out worker command itself, not the entire verify CLI
+    // invocation (which also includes git/worktree setup and varies by OS).
+    const runsDir = path.join(repoDir, '.baton', 'runs');
+    const runDirs = await readdir(runsDir);
+    expect(runDirs.length).toBeGreaterThan(0);
+    const runDir = runDirs[0]!;
+    const checkLog = await readFile(path.join(runsDir, runDir, 'tests.log'), 'utf8');
+    const duration = Number(checkLog.match(/=== DURATION: (\d+)ms ===/)?.[1]);
+    expect(Number.isFinite(duration), 'TIMEOUT_DIAG check duration missing from run log').toBe(true);
+    expect(duration, 'TIMEOUT_DIAG check_duration_ms=' + duration + ' (2s timeout must terminate well before 10s)').toBeLessThan(10000);
+    // v1.2 §6.7: timeout says "timed out after 2s", NOT "exit null"
     expect(result.stdout).toContain('timed out after 2s');
     expect(result.stdout).not.toContain('exit null');
   });
