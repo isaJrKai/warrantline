@@ -416,9 +416,9 @@ async function loadConnectionInventoryUnlocked(repoRoot: string, nowMs = Date.no
   type Credential = Extract<LedgerEvent, { type: 'connection_credential_set' }>;
   type Control = Extract<LedgerEvent, { type: 'connection_approved' | 'connection_revoked' }>;
   type Denied = Extract<LedgerEvent, { type: 'connection_denied' }>;
-  const state = new Map<string, { seen: Seen; credential?: Credential; control?: Control; denied?: Denied; inconsistent: boolean }>();
+  const state = new Map<string, { seen: Seen; credential?: Credential; credentialOrder?: number; control?: Control; controlOrder?: number; denied?: Denied; inconsistent: boolean }>();
 
-  for (const event of loaded.events) {
+  for (const [eventOrder, event] of loaded.events.entries()) {
     if (event.type === 'connection_seen') {
       const previous = state.get(event.connection_id);
       if (!previous) state.set(event.connection_id, { seen: event, inconsistent: false });
@@ -431,12 +431,14 @@ async function loadConnectionInventoryUnlocked(repoRoot: string, nowMs = Date.no
       if (row) {
         if (row.seen.fingerprint !== event.fingerprint) row.inconsistent = true;
         row.credential = event;
+        row.credentialOrder = eventOrder;
       }
     } else if (event.type === 'connection_approved' || event.type === 'connection_revoked') {
       const row = state.get(event.connection_id);
       if (row) {
         if (row.seen.fingerprint !== event.fingerprint) row.inconsistent = true;
         row.control = event;
+        row.controlOrder = eventOrder;
       }
     } else if (event.type === 'connection_denied') {
       const row = state.get(event.connection_id);
@@ -456,12 +458,18 @@ async function loadConnectionInventoryUnlocked(repoRoot: string, nowMs = Date.no
     let approvedUntil: string | undefined;
     let warning: string | undefined;
 
+    const credentialReenrolledAfterRevocation = control?.type === 'connection_revoked'
+      && !!credential
+      && (row.credentialOrder ?? -1) > (row.controlOrder ?? -1);
     if (issues.length > 0 || row.inconsistent) {
       status = 'SUSPICIOUS';
       warning = row.inconsistent ? 'connection ID observed with inconsistent identity fingerprints' : issues[0];
-    } else if (control?.type === 'connection_revoked') {
+    } else if (control?.type === 'connection_revoked' && !credentialReenrolledAfterRevocation) {
       status = 'REVOKED';
       reason = control.reason;
+    } else if (control?.type === 'connection_revoked' && credentialReenrolledAfterRevocation) {
+      status = 'ENROLLED';
+      reason = 'credential re-enrolled after revocation; a new read-only approval is required';
     } else if (!credential || !signaturePresent(credential)) {
       status = 'UNVERIFIED';
       reason = 'no signed client credential is enrolled';
@@ -691,8 +699,8 @@ export async function approveMcpConnection(
     const inventory = await loadConnectionInventoryUnlocked(repoRoot);
     if (inventory.integrityIssues.length > 0) throw new Error(`cannot approve while ledger integrity is in doubt: ${inventory.integrityIssues[0]}`);
     const row = inventory.rows.find(r => r.connectionId === connectionId);
-    if (!row || !row.credentialFingerprint || row.status === 'SUSPICIOUS') {
-      throw new Error('connection must be observed and credential-enrolled before approval');
+    if (!row || !row.credentialFingerprint || row.status === 'SUSPICIOUS' || row.status === 'REVOKED') {
+      throw new Error('connection must be observed and credential-enrolled; revoked credentials must be re-enrolled before approval');
     }
     const expiresAt = new Date(Date.now() + ttlHours * 60 * 60 * 1000).toISOString();
     await appendConnectionEventUnlocked(repoRoot, {
