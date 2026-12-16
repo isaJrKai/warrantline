@@ -79,6 +79,7 @@ const OBSERVATION_FILE = '.baton/mcp-observations.json';
 const MAX_UNVERIFIED_OBSERVATIONS = 64;
 const MAX_OBSERVATION_STORE_BYTES = 64 * 1024;
 const OBSERVATION_TTL_MS = 60 * 60 * 1000;
+const OBSERVATION_REFRESH_MS = 30 * 1000;
 const DENIAL_REFRESH_MS = 30 * 1000;
 
 interface McpObservation {
@@ -189,6 +190,7 @@ async function observeMcpClientUnlocked(
     throw new Error('unverified MCP observation capacity reached (64 clients); no ledger event was written');
   }
   const previous = index >= 0 ? observations[index] : undefined;
+  if (previous && now - Date.parse(previous.observedAt) < OBSERVATION_REFRESH_MS) return false;
   const next: McpObservation = {
     connectionId: identity.connectionId,
     fingerprint: identity.fingerprint,
