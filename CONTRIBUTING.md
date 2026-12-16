@@ -1,6 +1,6 @@
-# Contributing to Torchpass
+# Contributing to Warrantline
 
-Torchpass is built to be consumed by AI coding agents and the humans who
+Warrantline is built to be consumed by AI coding agents and the humans who
 audit them. The contributing rules exist to keep that trust model intact.
 Read `docs/security-model.md` before your first change — it explains *why*
 these rules look the way they do. Read
@@ -11,8 +11,8 @@ independent acceptance rules and self-development safeguards.
 ## Development setup
 
 ```bash
-git clone https://github.com/isaJrKai/baton.git && cd baton
-npm install          # installs dev deps; prepare hook builds dist/
+git clone https://github.com/isaJrKai/warrantline.git && cd warrantline
+npm ci                # installs the exact locked dependencies and builds dist/
 npm test             # typecheck + full suite
 npm run lint         # eslint, --max-warnings 0
 npm run guard:network  # forbids network modules in src/
@@ -37,7 +37,7 @@ Node >= 20 (CI matrix: Ubuntu/macOS/Windows x Node 20/22/24).
    history in docs, verdicts, or the changelog.
 6. **Protected strings.** `.baton/` paths, `baton_version: 1`, and the
    `baton:generated|start|end|ci` markers are the on-disk format (frozen for
-   compatibility since the v1.4.0 rename). Do not rename them.
+   compatibility across the v1.8.1 Warrantline rebrand). Do not rename them.
 7. **No manufactured green builds.** Do not delete, skip, weaken or replace
    meaningful acceptance tests, lower thresholds, or suppress a required
    failure to obtain a pass. Test changes need a behavioural justification
@@ -69,18 +69,18 @@ do not replace review of the implementation and the tests themselves.
 
 See [the full engineering doctrine](docs/engineering-doctrine.md) for the
 complete lifecycle, risk definitions, evidence requirements and safeguards
-for Torchpass self-development.
+for Warrantline self-development.
 
 ## The worker loop (how changes land)
 
-Torchpass development dogfoods Torchpass:
+Warrantline development dogfoods Warrantline:
 
 ```
-torchpass task new → task ready → torchpass packet
+wrrntline task new → task ready → wrrntline packet
   (hand the packet to an AI worker; worker branches, codes, reports)
-torchpass report check → torchpass verify → torchpass accept
+wrrntline report check → wrrntline verify → wrrntline accept
   (verify runs the locked checks locally on a real checkout)
-torchpass merge   (or reject / escalate)
+Merge through the normal GitHub pull-request process; Warrantline never merges.
 ```
 
 Human-authored changes are welcome too — but a change that alters verdicts,
