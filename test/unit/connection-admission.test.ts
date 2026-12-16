@@ -124,6 +124,7 @@ describe('MCP client identity and admission', () => {
 
   it('does not let a full unverified cache block a previously approved client reconnecting', async () => {
     const { repo, identity } = await fixture();
+    await recordMcpClientSeen(repo, identity);
     const enrollment = await enrollMcpClient(repo, identity.connectionId, 'Enroll client before observation flood');
     await approveMcpConnection(repo, identity.connectionId, 'Approve client before observation flood', 1);
     const ledgerBefore = await readFile(path.join(repo, 'project-memory/ledger.jsonl'), 'utf8');
