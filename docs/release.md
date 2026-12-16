@@ -2,10 +2,20 @@
 
 Warrantline is distributed as a local-first CLI. The dashboard is generated on the user's machine from that repository's own ledger; it is not uploaded as a hosted dashboard and no workspace data is sent to npm.
 
+## Current publication status
+
+The repository contains the `v1.8.1` tag and its GitHub Actions staging workflow completed successfully. Staging is not proof that the package is publicly installable. Before announcing or relying on the npm package, verify the public registry from a machine with registry access:
+
+```bash
+npm view wrrntline@1.8.1 version
+```
+
+The expected output is `1.8.1`. If npm reports that the version is unavailable, inspect the staged package in the maintainer's npm account and complete the required publication approval with npm 2FA. Do not claim public publication based only on a successful GitHub staging job.
+
 ## Release path
 
 1. Confirm that the unscoped npm name `wrrntline` is available and that npm will accept it (including its punctuation-similarity rules). Do not publish until this is confirmed.
-2. The first public version must establish the package record before npm can attach a Trusted Publisher. From the reviewed release checkout, run the full preflight and build, then publish the initial `1.8.1` release interactively with the maintainer's npm account and 2FA:
+2. For the initial public version, use a reviewed release checkout and the maintainer's npm account. Run the full preflight and build, then publish interactively:
    ```bash
    npm install --global "npm@^11.15.0"
    npm login
@@ -13,7 +23,7 @@ Warrantline is distributed as a local-first CLI. The dashboard is generated on t
    npm run preflight
    npm publish --access public
    ```
-   Complete the npm 2FA challenge when prompted. This one-time bootstrap is the only direct publish; do not put an npm write token in GitHub Actions.
+   Complete the npm 2FA challenge when prompted. Do not put an npm write token in GitHub Actions.
 3. In npm package settings for `wrrntline`, configure a GitHub Actions trusted publisher:
    - npm package: `wrrntline`
    - GitHub owner/user: `isaJrKai`
@@ -27,7 +37,7 @@ Warrantline is distributed as a local-first CLI. The dashboard is generated on t
 
 The workflow requires npm CLI 11.15.0+ for staged publishing (trusted publishing itself requires 11.5.1+) and Node 22.14.0+; it uses Node 24. No long-lived npm write token is stored in GitHub Actions.
 
-## Install after approval
+## Install after public availability is confirmed
 
 ```bash
 npm install --global wrrntline
@@ -35,10 +45,13 @@ wrrntline --version
 wrrntline dashboard
 ```
 
-To install the current main-branch CLI before the npm release is available:
+To test unreleased `main` changes before the next staged npm release is approved:
 
 ```bash
-npm install --global github:isaJrKai/warrantline
+git clone https://github.com/isaJrKai/warrantline.git
+cd warrantline
+npm ci
+npm link
 ```
 
 ## Rollout boundary
