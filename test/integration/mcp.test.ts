@@ -211,7 +211,7 @@ describe('Stage 5: wrrntline mcp (stdio JSON-RPC)', () => {
 
   it('caps complete JSON-RPC response lines, including serialization overhead', async () => {
     execSync(`${cliRunner()} task new "Large MCP response task" --touches "src/**"`, { cwd: repoDir, stdio: 'pipe' });
-    await appendFile(path.join(repoDir, 'project-memory/tasks/T-0001.md'), '\\n' + 'x'.repeat(300 * 1024), 'utf8');
+    await appendFile(path.join(repoDir, 'project-memory/tasks/T-0001.md'), String.fromCharCode(10) + 'x'.repeat(300 * 1024), 'utf8');
     const initialize = await approvedClientInitialize();
     const responses = await mcpExchange(repoDir, [
       initialize,
