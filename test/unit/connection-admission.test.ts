@@ -74,8 +74,10 @@ describe('MCP client identity and admission', () => {
     const credentialDirectory = path.join(config, 'mcp-clients');
     const credentialFiles = await readdir(credentialDirectory);
     expect(credentialFiles).toHaveLength(1);
-    expect((await stat(credentialDirectory)).mode & 0o077).toBe(0);
-    expect((await stat(path.join(credentialDirectory, credentialFiles[0]!))).mode & 0o077).toBe(0);
+    if (process.platform !== 'win32') {
+      expect((await stat(credentialDirectory)).mode & 0o077).toBe(0);
+      expect((await stat(path.join(credentialDirectory, credentialFiles[0]!))).mode & 0o077).toBe(0);
+    }
 
     const beforeApproval = await mcpClientAdmission(repo, identity, await readMcpClientCredential(repo, identity));
     expect(beforeApproval.allowed).toBe(false);
