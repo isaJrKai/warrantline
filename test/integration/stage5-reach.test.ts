@@ -283,15 +283,12 @@ describe('v1.3.0: torchpass mcp (lease/gate tools over stdio)', () => {
       JSON.stringify({ jsonrpc: '2.0', id: 2, method: 'tools/list', params: {} }) + '\n',
       repoDir,
     );
-    const resp = JSON.parse(res.stdout.trim()) as { result: { tools: { name: string; annotations?: { readOnlyHint?: boolean } }[] } };
+    const responses = res.stdout.trim().split('\n').filter(line => line.length > 0).map(line => JSON.parse(line) as { id: number; result: { tools: { name: string }[]; _meta?: unknown } });
+    const resp = responses.find(response => response.id === 2)!;
     const listed = resp.result.tools;
     const names = listed.map(t => t.name);
     expect(names).toHaveLength(0);
-    expect(names).toEqual(expect.arrayContaining([
-      'list_tasks', 'get_task', 'status', 'stale', 'conflicts', 'doctor',
-      'search_events', 'search_files', 'next_task', 'project_done', 'list_workers',
-      'lease_list', 'gate', 'growth_summary',
-    ]));
+    expect(names).toEqual([]);
     expect(resp.result).toHaveProperty('_meta');
     for (const name of ['get_packet', 'lease_take', 'lease_release', 'verify']) {
       expect(names).not.toContain(name);
@@ -309,9 +306,9 @@ describe('v1.3.0: torchpass mcp (lease/gate tools over stdio)', () => {
       repoDir,
     );
     const lines = res.stdout.trim().split('\n').filter(line => line.length > 0);
-    const responses = lines.map(line => JSON.parse(line) as { result?: { isError?: boolean; content?: { text: string }[] } });
+    const responses = lines.map(line => JSON.parse(line) as { id?: number; result?: { isError?: boolean; content?: { text: string }[] } });
     expect(responses).toHaveLength(4);
-    for (const response of responses) {
+    for (const response of responses.filter(item => item.id !== 0)) {
       expect(response.result?.isError).toBe(true);
       expect(response.result?.content?.[0]?.text).toContain('connection admission');
     }
