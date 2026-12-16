@@ -7,10 +7,10 @@ trustworthiness, so security reports are treated as highest-priority work.
 
 | Version | Supported          |
 | ------- | ------------------ |
-| 1.7.x   | Yes                |
-| 1.6.x   | Security fixes only |
-| 1.5.x   | No                 |
-| < 1.5   | No                 |
+| 1.8.x   | Yes                |
+| 1.7.x   | Security fixes only |
+| 1.6.x   | No                 |
+| < 1.6   | No                 |
 
 ## Reporting a vulnerability
 
@@ -62,5 +62,6 @@ Include, where possible:
 - Every release is tagged; tags point at commits that passed the full suite
   twice (see CONTRIBUTING.md "The double-test rule").
 - CI produces an SPDX SBOM for every main-branch commit.
-- `npm publish --provenance` is the intended publishing path once the package
-  is public, giving consumers attested builds tied to this repository.
+- `npm publish --provenance` is the required publishing path. A successful
+  staging workflow is not proof of public publication; verify the published
+  version independently on npm before announcing a release.
