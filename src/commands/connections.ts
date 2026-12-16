@@ -603,12 +603,12 @@ export async function enrollMcpClient(
     await readMcpObservationsUnlocked(repoRoot);
     const row = inventory.rows.find(r => r.connectionId === connectionId);
     if (!row || row.status === 'SUSPICIOUS') throw new Error('connection must be observed and non-suspicious before enrollment');
-    // Remove the unverified cache slot before appending the signed identity. If this
-    // cache update fails, no credential or ledger event has been written.
-    await removeMcpObservationUnlocked(repoRoot, row.connectionId);
     if (row.credentialFingerprint && row.status !== 'REVOKED') {
       throw new Error('client already has an enrolled credential; revoke it before re-enrolling');
     }
+    // Remove the unverified cache slot before appending the signed identity. If this
+    // cache update fails, no credential or ledger event has been written.
+    await removeMcpObservationUnlocked(repoRoot, row.connectionId);
     const token = randomBytes(32).toString('base64url');
     const credentialFingerprint = sha256Sync(token);
     const signedEvents = await checkedLedger(repoRoot);
