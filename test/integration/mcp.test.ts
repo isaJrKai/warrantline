@@ -180,6 +180,27 @@ describe('Stage 5: wrrntline mcp (stdio JSON-RPC)', () => {
     expect(workerList?.result?.content?.[0]?.text).toContain('No worker reputation');
   });
 
+  it('refuses non-interactive or unsupported-platform authority changes without ledger mutation', async () => {
+    const identity = identifyMcpClient({ name: 'Operator Gate Test Client', version: '1.0.0' }, '2025-06-18');
+    await recordMcpClientSeen(repoDir, identity);
+    const ledgerPath = path.join(repoDir, 'project-memory/ledger.jsonl');
+    const before = await readFile(ledgerPath, 'utf8');
+    let stderr = '';
+    try {
+      execSync(`${cliRunner()} connections approve ${identity.connectionId} --reason "Noninteractive approval test"`, {
+        cwd: repoDir,
+        encoding: 'utf8',
+        stdio: ['pipe', 'pipe', 'pipe'],
+      });
+    } catch (error) {
+      stderr = (error as { stderr?: string | Buffer }).stderr?.toString() ?? '';
+    }
+    expect(stderr).toContain(process.platform === 'win32'
+      ? 'operator authentication is not implemented for this platform'
+      : 'requires an interactive local terminal');
+    expect(await readFile(ledgerPath, 'utf8')).toBe(before);
+  });
+
   it('denies tool discovery and calls before operator enrollment and approval', async () => {
     const responses = await mcpExchange(repoDir, [
       { jsonrpc: '2.0', id: 40, method: 'initialize', params: { protocolVersion: '2025-06-18', clientInfo: { name: 'Unapproved Client', version: '1.0' } } },
