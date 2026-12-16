@@ -31,9 +31,10 @@ Handing a task to an AI model today works like this: you paste a long briefing, 
 
 ## Quickstart
 
-Install the published CLI:
+Install the CLI from npm only after confirming that the version is publicly available:
 
 ```bash
+npm view wrrntline@1.8.1 version
 npm install -g wrrntline@1.8.1
 wrrntline init                      # scaffold project-memory/, .baton/policy.yml, pointer blocks
 # Optional trust upgrade: enable signed events before starting a new ledger history.
@@ -141,7 +142,7 @@ The orchestrator is deterministic tooling around the same ledger — no AI in th
 
 - `protected_paths` in `.baton/policy.yml` (default: `test/**`, `tests/**`, `**/*.test.*`, `**/*.spec.*`) lists the files workers are judged by.
 - If a worker modifies a protected file and the task does not set `allow_protected`, verify **restores the merge-base versions into the worktree before running any check** — so cmd/grep/file_exists checks always judge the locked tests, never the worker's edits — and adds a failing `protected_paths` row to the verdict.
-- A task that legitimately changes tests says so up front: `wrrntline task new "..." --allow-protected`. Verify then judges with the worker's versions and shows a passing `protected_paths` row with a note. The flag lives in the task front matter, inside the lock hash.
+- A task that legitimately changes tests says so up front: `wrrntline task new "... " --allow-protected`. Verify then judges with the worker's versions and shows a passing `protected_paths` row with a note. The flag lives in the task front matter, inside the lock hash.
 
 ## Merging diverged branches (v1.3.1)
 
@@ -275,7 +276,7 @@ Coverage is measured and gated by a ratchet (thresholds only move up); see
 CONTRIBUTING.md. CI runs the same gates plus `npm audit`, an SPDX SBOM
 artifact, CodeQL, and a 2-OS (Ubuntu/Windows) x Node 20/22/24 matrix; macOS coverage is currently deferred.
 
-Status: Stages 1–5 (Packets, Verify, Freshness, View, and Reach) are implemented. v1.3 added retrieval and the orchestrator core; v1.3.1 locked the tests workers are judged by; v1.3.2–1.8.0 hardened trust boundaries, concurrency, supply-chain controls and release packaging; v1.8.1 established the Warrantline package and CLI identity, published on npm as `wrrntline@1.8.1`. Feature-frozen until the tool has 10 real handoffs behind it. Node >= 20.
+Status: Stages 1–5 (Packets, Verify, Freshness, View, and Reach) are implemented. v1.3 added retrieval and the orchestrator core; v1.3.1 locked the tests workers are judged by; v1.3.2–1.8.0 hardened trust boundaries, concurrency, supply-chain controls and release packaging; v1.8.1 established the Warrantline package and CLI identity. Check [release status and npm installation instructions](docs/release.md) before treating a version as publicly available. Feature-frozen until the tool has 10 real handoffs behind it. Node >= 20.
 
 ## License
 
