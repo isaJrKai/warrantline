@@ -44,7 +44,7 @@ function isJsonRpcRequest(value: unknown): value is JsonRpcRequest {
   if (typeof value.method !== 'string' || value.method.length < 1 || value.method.length > 128) return false;
   if (Object.prototype.hasOwnProperty.call(value, 'id')) {
     const id = value.id;
-    if (id !== null && typeof id !== 'string'
+    if (typeof id !== 'string'
       && (typeof id !== 'number' || !Number.isFinite(id))) return false;
   }
   if (Object.prototype.hasOwnProperty.call(value, 'params') && !isRecord(value.params)) return false;
@@ -423,7 +423,7 @@ class BoundedMcpInput extends Transform {
   }
 
   override _flush(callback: (error?: Error | null) => void): void {
-    if (this.discarding) this.push(Buffer.from('__TORCHPASS_OVERSIZED_LINE__', 'utf8'));
+    if (this.discarding) this.push(OVERSIZED_MCP_LINE);
     else if (this.parts.length > 0) this.push(Buffer.concat(this.parts));
     this.parts = [];
     this.byteLength = 0;
