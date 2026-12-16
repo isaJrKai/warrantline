@@ -2,7 +2,7 @@
 // MCP clientInfo is peer-asserted. A separate one-time bearer credential proves
 // possession of an operator-enrolled client secret, not the model vendor's identity.
 import { randomBytes, timingSafeEqual } from 'node:crypto';
-import { chmod, mkdir, readFile, rename, rm, stat, writeFile } from 'node:fs/promises';
+import { chmod, lstat, mkdir, readFile, rename, rm, stat, writeFile } from 'node:fs/promises';
 import os from 'node:os';
 import path from 'node:path';
 import { appendLedger, findLedgerChainBreak, nextEventId, readLedger } from '../services/ledger.js';
@@ -34,6 +34,8 @@ async function saveMcpClientCredential(repoRoot: string, connectionId: string, t
   const directory = mcpCredentialDirectory();
   await mkdir(directory, { recursive: true, mode: 0o700 });
   if (process.platform !== 'win32') await chmod(directory, 0o700);
+  const directoryInfo = await lstat(directory);
+  if (!directoryInfo.isDirectory() || directoryInfo.isSymbolicLink()) throw new Error('local MCP credential directory is not a real directory');
   const target = mcpCredentialPath(repoRoot, connectionId);
   const temporary = target + '.' + process.pid + '.' + randomBytes(6).toString('hex') + '.tmp';
   try {
@@ -48,12 +50,16 @@ async function saveMcpClientCredential(repoRoot: string, connectionId: string, t
 export async function readMcpClientCredential(repoRoot: string, identity: McpClientIdentity): Promise<string | undefined> {
   const target = mcpCredentialPath(repoRoot, identity.connectionId);
   let metadata;
-  try { metadata = await stat(target); }
+  try { metadata = await lstat(target); }
   catch (error) {
     if ((error as NodeJS.ErrnoException).code === 'ENOENT') return undefined;
     throw error;
   }
+  if (!metadata.isFile() || metadata.isSymbolicLink() || metadata.nlink !== 1) throw new Error('local MCP credential must be a regular, unlinked file');
   if (metadata.size > 128) throw new Error('local MCP credential file exceeds its safety bound');
+  if (process.platform !== 'win32' && typeof process.getuid === 'function' && metadata.uid !== process.getuid()) {
+    throw new Error('local MCP credential is not owned by the current OS user');
+  }
   if (process.platform !== 'win32' && (metadata.mode & 0o077) !== 0) {
     throw new Error('local MCP credential permissions are too broad; restrict the credential file to owner-only access');
   }
