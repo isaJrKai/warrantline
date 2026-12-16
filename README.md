@@ -84,7 +84,8 @@ Warrantline never merges. Accept records the verdict; merge through your normal 
 | `wrrntline gate` | v1.3: CI health gate (doctor + stale + conflicts + task flow); exit 7 on fail; `--init` writes the workflow |
 | `wrrntline harness enable\|init\|build\|diff\|report\|verify\|clean` | Phase H (flag `harness_adapter`, default OFF): one canonical harness in `.baton/harness/` compiled into Claude Code / Codex / Gemini CLI / Cursor / GLM files; import report, secret-scanned builds, conflict-safe, parity-verified (new targets start experimental) |
 | `wrrntline workers` | v1.3: worker reputation from report front matter + ledger outcomes (score = 10·accepted − 5·rejected − 1·verify_fails) |
-| `wrrntline mcp` | Local stdio MCP server with a fixed read-only inspection surface; it inherits the launching user's OS privileges and is not a sandbox |
+| `wrrntline connections list\|enroll\|approve\|revoke` | Inspect MCP client admission and perform locally authenticated, time-bounded read-only trust changes |
+| `wrrntline mcp` | Local stdio MCP server with signed per-client admission and a fixed read-only inspection surface; it inherits the launching user's OS privileges and is not a sandbox |
 | `wrrntline upgrade / migrate` | Reserved for v2 (exits 4) |
 
 ## MCP server
@@ -101,7 +102,7 @@ Any MCP client (Claude Desktop, Cursor, your own agent) can consume the project 
 
 The current MCP implementation exposes a fixed read-only inspection allowlist: `list_tasks`, `get_task`, `status`, `stale`, `conflicts`, `doctor`, `search_events`, `search_files`, `next_task`, `project_done`, `list_workers`, `lease_list`, `gate`, and `growth_summary`. Packet issuance, lease mutation, and verification are not exposed through MCP.
 
-**Admission is default-deny.** The first local launch records a bounded, peer-asserted client observation; it does not grant access. On supported Linux/macOS terminals, an operator must create a ledger signing key, inspect the connection ID, enroll it, and approve the fixed read-only scope:
+**Admission is default-deny.** The first local launch records a bounded, peer-asserted client observation; it does not grant access. On supported Linux/macOS terminals, first launch the MCP client once; it will be denied while its peer-asserted identity is recorded. Then create a ledger signing key (once), inspect the connection ID, enroll it, and approve the fixed read-only scope:
 
 ```bash
 wrrntline ledger keygen
