@@ -101,7 +101,19 @@ Any MCP client (Claude Desktop, Cursor, your own agent) can consume the project 
 
 The current MCP implementation exposes a fixed read-only inspection allowlist: `list_tasks`, `get_task`, `status`, `stale`, `conflicts`, `doctor`, `search_events`, `search_files`, `next_task`, `project_done`, `list_workers`, `lease_list`, `gate`, and `growth_summary`. Packet issuance, lease mutation, and verification are not exposed through MCP.
 
-**Important security boundary:** this is a local stdio server, not a sandbox or a remote service. Connected MCP clients inherit the privileges of the OS user running Warrantline. The current implementation enforces a read-only tool surface, but does not yet implement operator-enrolled client credentials, per-client approval, expiry, or revocation. Do not expose it through an unauthenticated network bridge. See [the security model](docs/security-model.md) and the tracked [MCP connection-admission work](https://github.com/isaJrKai/warrantline/issues/29) for the remaining boundary.
+**Admission is default-deny.** The first local launch records a bounded, peer-asserted client observation; it does not grant access. On supported Linux/macOS terminals, an operator must create a ledger signing key, inspect the connection ID, enroll it, and approve the fixed read-only scope:
+
+```bash
+wrrntline ledger keygen
+wrrntline connections list
+wrrntline connections enroll mcp_<fingerprint> --reason "Known local MCP client"
+wrrntline connections approve mcp_<fingerprint> --reason "Read-only project inspection" --ttl-hours 8
+wrrntline connections list
+```
+
+Credentials are generated once and stored outside the repository in the user's owner-only Warrantline configuration directory; the CLI never prints the plaintext credential. Approval lasts 1–24 hours. Revoke with `wrrntline connections revoke <connection-id> --reason "..."`. The MCP server reads the protected credential locally; no token needs to be pasted into an MCP config or prompt.
+
+**Important security boundaries:** `clientInfo` is peer-asserted metadata, not vendor, model, publisher, or binary attestation. Unauthenticated observations are capped at 64 identities / 64 KiB and expire after one hour; denial records are rate-limited. MCP input lines are capped at 1 MiB, responses at 256 KiB, and pending requests at 64. Windows and unsupported platforms remain default-deny for operator authority changes until a separately reviewed native user-presence provider exists. Local stdio still inherits the launching OS user's privileges; it is not a sandbox. Do not expose it through an unauthenticated network bridge. See [the security model](docs/security-model.md).
 
 ## Retrieval (v1.3)
 
