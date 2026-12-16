@@ -83,12 +83,13 @@ export function run(
   const applyEnv = (src: Record<string, string | undefined>, explicit: boolean): void => {
     for (const [k, v] of Object.entries(src)) {
       if (v === undefined) continue;
-      if (passthrough.has(k)) {
-        childEnv[k] = v;
+      // Secret-like variables are never passed to worker-controlled code.
+      // This check must precede passthrough so policy cannot re-enable secrets.
+      if (/TOKEN|SECRET|KEY|PASSWORD|CREDENTIAL/i.test(k)) {
         continue;
       }
-      // Drop secret-like env vars
-      if (/TOKEN|SECRET|KEY|PASSWORD|CREDENTIAL/i.test(k)) {
+      if (passthrough.has(k)) {
+        childEnv[k] = v;
         continue;
       }
       if (explicit) childEnv[k] = v;

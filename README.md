@@ -192,23 +192,31 @@ It runs `wrrntline doctor`, then `wrrntline verify` for the task at the PR head,
 Warrantline runs on your machine, so it is honest about what runs there:
 
 - `cmd` checks **execute worker-written code**. A worker (an AI agent) wrote
-  that code; wrrntline only checks that it runs inside the allowlist, in a detached
-  worktree, with a sanitized environment. That is scoped, not safe.
-- Since v1.3.2 every `cmd` run gets a throwaway `HOME`/`TMPDIR` (deleted when
-  the run finishes), so worker code cannot read `~/.ssh`, `~/.npmrc`, or cloud
-  credentials. Secret-like environment variables are dropped. `env_passthrough`
-  cannot restore the real profile.
-- `execution.sandbox: docker` runs checks in a constrained container: no network,
-  read-only root filesystem, dropped capabilities, no privilege escalation,
-  PID/memory/CPU limits, temporary `/tmp`, and only the worker worktree
-  host-mounted. On POSIX hosts the container runs as the invoking UID/GID, so
-  it can use the private worktree without broadening its permissions. This is
-  not a VM;
-  the host kernel and Docker daemon remain trusted. `wrrntline doctor` warns when
-  unsandboxed local checks are enabled outside CI.
-- **Recommendation:** treat local `wrrntline verify` as convenience, not security.
-  Put the verify gate in CI on an ephemeral runner (see the GitHub Action
-  below) — that is the environment where untrusted code execution belongs.
+  that code. Warrantline checks the command against the project allowlist and
+  runs it only in a detached worker worktree with a sanitized environment.
+  This is scoped execution, not a claim that the host is untrusted-proof.
+- Every worker-controlled `cmd` check **requires Docker isolation**. The check
+  fails before starting the command unless `execution.sandbox: docker` is set;
+  there is no policy, task, model, or CLI override for host execution. The
+  configured image must be pinned as `name@sha256:<64 lowercase hex>`; mutable
+  tags are rejected.
+- The Docker profile disables networking, makes the root filesystem read-only,
+  drops capabilities, blocks privilege escalation, limits PIDs/memory/CPU,
+  provides temporary `/tmp`, and mounts only the worker worktree. On POSIX
+  hosts the container runs as the invoking UID/GID. The Docker daemon, runtime
+  and host kernel remain trusted; this is defence in depth, not a VM.
+- Each run gets a throwaway `HOME`/`TMPDIR` (removed when it settles), so
+  worker code cannot read the operator's normal `~/.ssh`, `~/.npmrc` or cloud
+  profile. Secret-like environment variables are denied before passthrough
+  evaluation; `env_passthrough` cannot re-enable them or restore the real
+  profile.
+- Configure `execution.sandbox: docker` and a trusted digest-pinned
+  `execution.docker_image` in `.baton/policy.yml` before using tasks with
+  `cmd` checks. With the default `sandbox: none`, those checks fail closed.
+- **Recommendation:** keep the CI verification gate on an ephemeral runner as
+  an additional assurance layer (see the GitHub Action below). Docker still
+  relies on the host kernel and Docker daemon, so CI isolation and least
+  privilege remain important.
 - **Known limit:** checks decide only what they assert. A weak check can be
   satisfied without the goal being met (a hardcoded input, a comment, an empty
   file). Warrantline labels every check's strength (`behavior` vs `artifact`) so

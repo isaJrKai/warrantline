@@ -37,7 +37,7 @@ verdict.
 | T4 | Ledger forgery / history rewrite | Direct edit of `ledger.jsonl` | Hash chain plus Ed25519 signatures; `doctor` verifies event signatures against explicit local trust anchors, detects unknown/invalid signers and refuses unsigned downgrade after signing starts | `src/io/ledger-file.ts`, `src/io/ledger-signing.ts`, `src/commands/doctor.ts` |
 | T5 | Ledger writes from wrong branch | Appending from a feature branch mid-review | Branch guard: ledger-writing commands refuse off the base branch (override: `--allow-branch`) | `src/io/branch-guard.ts` |
 | T6 | Arbitrary command execution via checks | Malicious check command in packet | Command allowlist plus mandatory Docker isolation for every worker-controlled command check; there is no policy override for host execution. Docker disables network, makes rootfs read-only, drops capabilities, blocks privilege escalation, limits resources, uses ephemeral tmpfs and mounts only the worker worktree | `src/core/check-engine.ts` |
-| T7 | Secret exfiltration | Credentials in packets, reports, diffs, or HTML artifacts | Secret scan with real-world credential shapes (AWS, GitHub, Slack, Stripe, OpenAI/Anthropic `sk-`, Google `AIza`, JWTs, connection URLs, `.env` assignments); masked output only | `src/core/secrets.ts` |
+| T7 | Secret exfiltration | Credentials in packets, reports, diffs, HTML artifacts, or inherited process environment | Secret scanning and masking, plus a deny-before-passthrough rule that prevents secret-like environment variables from reaching worker-controlled checks even when explicitly named in `env_passthrough` | `src/core/secrets.ts`, `src/io/run-process.ts` |
 | T8 | Worker code phones home | Network I/O in `src/` | Zero-network invariant: no http/https/net/dns/tls/fetch in source; static guard + CI gate + CodeQL | `scripts/guard-network.js`, CI |
 | T9 | Import cycles rot the architecture | Tangled dependencies as the code grows | Zero-dependency cycle guard, deterministic order, CI-gated | `scripts/guard-cycles.js` |
 | T10 | Verification itself invoked by a worker via MCP | `verify` runs untrusted code, so exposing it to an agent connection is dangerous | `verify` is deliberately NOT an MCP tool. The server exposes 14 read-only inspection tools and 3 state-changing tools: `get_packet`, `lease_take`, `lease_release`; `tools/list` marks read-only tools with `readOnlyHint`. Local stdio clients inherit the authority of the process user; there is no per-tool authentication or approval layer. | `src/mcp/server.ts` |
@@ -145,7 +145,7 @@ review cannot mask a later failed verification.
 | I6 | MCP tool list classifies inspection tools as read-only; packet/lease mutations are explicit; no `verify` | MCP integration tests + `mcp/server.ts` |
 | I7 | Ledger writes require base branch (or explicit override) | `branch-guard.ts` |
 | I8 | Every worker-controlled command check requires Docker isolation and an allowlist entry; no configuration or model can authorize host execution | `check-engine.ts` + policy schema strictness |
-| I9 | Secrets are detected and masked in all outputs | `secrets.ts` |
+| I9 | Secrets are detected/masked in outputs and secret-like process variables never reach worker checks through passthrough | `secrets.ts` + `run-process.ts` |
 | I10 | Generated artifacts (status.html, growth.html) are deterministic, escaped, JS-free | `status-html.ts`, `growth-html.ts` |
 | I11 | Coverage thresholds only ratchet upward | `vitest.config.ts` + CI coverage job |
 
