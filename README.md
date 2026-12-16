@@ -27,14 +27,14 @@ Handing a task to an AI model today works like this: you paste a long briefing, 
 1. **Packets** — the task compiles into a short structured brief (250–1100 tokens vs 2000–3000 freeform) with a trusted header, constraints, decisions, and an explicit `Omitted:` footer for everything cut.
 2. **Checks** — every task carries mechanical checks: `cmd` (run tests), `diff_scope` (only allowed files may change), `grep` (must / must-not match), `file_exists`, `contract`, `no_secrets`, `report_matches`.
 3. **Ledger** — every event (packet issued, claim made, check result, accept/reject) is an append-only line in `project-memory/ledger.jsonl`, replayable for audit. The ledger is hash-chained; run `wrrntline ledger keygen` to sign subsequent events with Ed25519. Private keys stay in the user's OS config directory, public keys must be explicitly trusted by collaborators, and `wrrntline doctor` verifies signatures. Legacy entries remain readable but are not retroactively signed.
-4. **Memory** — `project-memory/` carries state (STATE.md), doctrine (DECISIONS.md), evidence (claims + ledger), and provenance (git history). Freshness decays: when anchor files change, verified claims go `stale`.
+4. **Memory** — `project-memory/` carries state (STATE.md), doctrine (`decisions/`), evidence (claims + ledger), and provenance (git history). Freshness decays: when anchor files change, verified claims go `stale`.
 
 ## Quickstart
 
-> Until the npm package release is available, install the current CLI directly from this repository with `npm install -g github:isaJrKai/warrantline`.
+Install the published CLI:
 
 ```bash
-npm install -g github:isaJrKai/warrantline
+npm install -g wrrntline@1.8.1
 wrrntline init                      # scaffold project-memory/, .baton/policy.yml, pointer blocks
 # Optional trust upgrade: enable signed events before starting a new ledger history.
 wrrntline ledger keygen              # private key stays outside this repository
@@ -170,7 +170,7 @@ The real-client parity protocol, model identity, evidence requirements and adver
 | 1.2.0 | 3–4 | staleness, conflicts, status/log/doctor, worktree orphan GC |
 | 1.3.0 | 5 | **MCP server, CI gate (`wrrntline gate`), BM25 retrieval tier, `wrrntline search`, area leases, scheduler (`wrrntline next`), reputation (`wrrntline workers`), escalation, computable DoD (`wrrntline done`)** |
 | 1.3.1 | tighten | no new features: union-merge repair (`doctor --fix`), locked tests (`protected_paths` + `--allow-protected`), one name (`wrrntline`), portable tests |
-| next | 6+ | deterministic dispatch loop on top of leases; DAG ordering; merge queue |
+| 1.3.2–1.8.1 | hardening + release | See [CHANGELOG.md](CHANGELOG.md) for the complete release history, including trust-boundary hardening, dashboard packaging and the Warrantline rebrand |
 
 ## GitHub Action
 
@@ -180,7 +180,7 @@ The real-client parity protocol, model identity, evidence requirements and adver
 - uses: isaJrKai/warrantline@v1.8.1
   with:
     task-id: T-0001
-    wrrntline-source: github        # or npm once published
+    wrrntline-source: npm
     wrrntline-repo: isaJrKai/warrantline
     wrrntline-ref: v1.8.1
 ```
@@ -275,7 +275,7 @@ Coverage is measured and gated by a ratchet (thresholds only move up); see
 CONTRIBUTING.md. CI runs the same gates plus `npm audit`, an SPDX SBOM
 artifact, CodeQL, and a 3-OS x Node 20/22/24 matrix.
 
-Status: Stage 1 (Packets), Stage 2 (Verify), Stage 3 (Freshness), Stage 4 (View), Stage 5 (Reach: MCP + GitHub Action) implemented; v1.3 adds the retrieval tier and the orchestrator core (scheduler, escalation, reputation, DoD gate); v1.3.1 hardens the merge story and locks the tests workers are judged by. Feature-frozen until the tool has 10 real handoffs behind it. Node >= 20.
+Status: Stages 1–5 (Packets, Verify, Freshness, View, and Reach) are implemented. v1.3 added retrieval and the orchestrator core; v1.3.1 locked the tests workers are judged by; v1.3.2–1.8.0 hardened trust boundaries, concurrency, supply-chain controls and release packaging; v1.8.1 established the Warrantline package and CLI identity, published on npm as `wrrntline@1.8.1`. Feature-frozen until the tool has 10 real handoffs behind it. Node >= 20.
 
 ## License
 
