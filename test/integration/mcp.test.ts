@@ -195,6 +195,37 @@ describe('Stage 5: wrrntline mcp (stdio JSON-RPC)', () => {
     expect(call?.result?.content?.[0]?.text).toContain('connection admission');
   });
 
+  it('rejects oversized JSON-RPC lines before parsing them', async () => {
+    const oversized = {
+      jsonrpc: '2.0',
+      id: 99,
+      method: 'initialize',
+      params: {
+        protocolVersion: '2025-06-18',
+        clientInfo: { name: 'Oversized Client', version: '1.0.0' },
+        unused: 'x'.repeat(1024 * 1024 + 64),
+      },
+    };
+    const responses = await mcpExchange(repoDir, [oversized]);
+    expect(responses).toHaveLength(1);
+    expect(responses[0]?.error?.code).toBe(-32700);
+  });
+
+  it('bounds pending MCP work and returns retryable overload errors', async () => {
+    const calls = Array.from({ length: 80 }, (_, index) => ({
+      jsonrpc: '2.0' as const,
+      id: index + 2,
+      method: 'tools/list',
+    }));
+    const responses = await mcpExchange(repoDir, [
+      { jsonrpc: '2.0', id: 1, method: 'initialize', params: { protocolVersion: '2025-06-18', clientInfo: { name: 'Queue Pressure Client', version: '1.0' } } },
+      ...calls,
+    ]);
+    expect(responses).toHaveLength(81);
+    expect(responses.some(response => response.error?.code === -32000)).toBe(true);
+    expect(responses.filter(response => response.result?.tools !== undefined).length).toBeLessThan(80);
+  });
+
   it('returns -32601 for unknown methods and -32700 for malformed JSON', async () => {
     const runnerArgv = cliRunnerArgv();
     const child = spawn(runnerArgv[0]!, [...runnerArgv.slice(1), 'mcp'], {
