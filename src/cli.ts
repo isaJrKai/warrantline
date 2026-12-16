@@ -768,6 +768,18 @@ function requireFreshOperatorAuthentication(): void {
   if (authenticate.error || authenticate.status !== 0) {
     throw new Error('fresh OS operator authentication failed; no connection authority change was made');
   }
+
+  // sudo -v leaves a timestamp usable by other same-user processes. Clear it
+  // immediately: the password check is the approval proof, not an elevation grant.
+  const clearTimestamp = spawnSync(sudoPath, ['-k'], {
+    stdio: 'ignore',
+    shell: false,
+    timeout: 5_000,
+    windowsHide: true,
+  });
+  if (clearTimestamp.error || clearTimestamp.status !== 0) {
+    throw new Error('fresh authentication succeeded but its sudo timestamp could not be cleared; no connection authority change was made');
+  }
 }
 
 async function requireConnectionConfirmation(action: 'ENROLL' | 'APPROVE' | 'REVOKE', connectionId: string): Promise<void> {
