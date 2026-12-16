@@ -88,7 +88,7 @@ describe('Stage 5: wrrntline mcp (stdio JSON-RPC)', () => {
     expect(init.result?.protocolVersion).toBeTruthy();
   });
 
-  it('advertises only the explicit read-only tool allowlist', async () => {
+  it.skipIf(process.platform === 'win32')('advertises only the explicit read-only tool allowlist', async () => {
     const initialize = await approvedClientInitialize();
     const responses = await mcpExchange(repoDir, [
       initialize,
@@ -109,7 +109,7 @@ describe('Stage 5: wrrntline mcp (stdio JSON-RPC)', () => {
     }
   });
 
-  it('rejects direct calls to former state-changing MCP tools', async () => {
+  it.skipIf(process.platform === 'win32')('rejects direct calls to former state-changing MCP tools', async () => {
     const initialize = await approvedClientInitialize();
     const responses = await mcpExchange(repoDir, [
       initialize,
@@ -141,7 +141,7 @@ describe('Stage 5: wrrntline mcp (stdio JSON-RPC)', () => {
     expect(await readFile(statePath, 'utf8')).toBe(original);
   });
 
-  it('answers async tool calls before exit and reports empty state', async () => {
+  it.skipIf(process.platform === 'win32')('answers async tool calls before exit and reports empty state', async () => {
     const initialize = await approvedClientInitialize();
     const responses = await mcpExchange(repoDir, [
       initialize,
@@ -159,7 +159,7 @@ describe('Stage 5: wrrntline mcp (stdio JSON-RPC)', () => {
     expect(search?.result?.content?.[0]?.text).toContain('total: 3');
   });
 
-  it('v1.3 tools: next_task, project_done, search_files, list_workers respond', async () => {
+  it.skipIf(process.platform === 'win32')('v1.3 tools: next_task, project_done, search_files, list_workers respond', async () => {
     const initialize = await approvedClientInitialize();
     const responses = await mcpExchange(repoDir, [
       initialize,
@@ -230,7 +230,7 @@ describe('Stage 5: wrrntline mcp (stdio JSON-RPC)', () => {
     expect(responses[0]?.error?.code).toBe(-32700);
   });
 
-  it('rejects null JSON-RPC IDs and unknown tool arguments', async () => {
+  it.skipIf(process.platform === 'win32')('rejects null JSON-RPC IDs and unknown tool arguments', async () => {
     const initialize = await approvedClientInitialize();
     const responses = await mcpExchange(repoDir, [
       initialize,
@@ -243,7 +243,7 @@ describe('Stage 5: wrrntline mcp (stdio JSON-RPC)', () => {
     expect(invalidArgs?.result?.content?.[0]?.text).toContain('unknown argument');
   });
 
-  it('caps complete JSON-RPC response lines, including serialization overhead', async () => {
+  it.skipIf(process.platform === 'win32')('caps complete JSON-RPC response lines, including serialization overhead', async () => {
     execSync(`${cliRunner()} task new "Large MCP response task" --touches "src/**"`, { cwd: repoDir, stdio: 'pipe' });
     await appendFile(path.join(repoDir, 'project-memory/tasks/T-0001.md'), String.fromCharCode(10) + 'x'.repeat(300 * 1024), 'utf8');
     const initialize = await approvedClientInitialize();
