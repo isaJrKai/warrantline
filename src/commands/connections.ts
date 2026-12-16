@@ -35,6 +35,9 @@ async function saveMcpClientCredential(repoRoot: string, connectionId: string, t
   await mkdir(directory, { recursive: true, mode: 0o700 });
   const directoryInfo = await lstat(directory);
   if (!directoryInfo.isDirectory() || directoryInfo.isSymbolicLink()) throw new Error('local MCP credential directory is not a real directory');
+  if (process.platform !== 'win32' && typeof process.getuid === 'function' && directoryInfo.uid !== process.getuid()) {
+    throw new Error('local MCP credential directory is not owned by the current OS user');
+  }
   if (process.platform !== 'win32') await chmod(directory, 0o700);
   const target = mcpCredentialPath(repoRoot, connectionId);
   const temporary = target + '.' + process.pid + '.' + randomBytes(6).toString('hex') + '.tmp';
