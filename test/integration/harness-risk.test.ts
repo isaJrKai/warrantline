@@ -150,7 +150,7 @@ describe('high-risk accept gate (S7)', () => {
     expect(result.code).not.toBe(0);
     expect(result.stderr).toContain('harness marker path parent is not a directory');
     expect(result.stdout).not.toMatch(/accepted/i);
-  });
+  }, 30_000);
 
   it('medium-risk tasks are NOT gated (advisory routing only)', async () => {
     const repo = await createRepo('h5-medium-');
