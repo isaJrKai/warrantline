@@ -51,8 +51,8 @@ export function killProcessTree(pid: number): void {
  * Environment is sanitized: only PATH, LANG, LC_ALL, CI plus policy
  * env_passthrough. HOME, USERPROFILE, TMPDIR, TEMP, TMP always point at a
  * per-run throwaway directory that is deleted when the run finishes.
- * TOKEN|SECRET|KEY|PASSWORD|CREDENTIAL vars (case-insensitive) are dropped
- * unless in passthrough. G23.
+ * TOKEN|SECRET|KEY|PASSWORD|CREDENTIAL vars (case-insensitive) are always
+ * dropped, including when named in env_passthrough. G23.
  */
 export function run(
   argv: string[],
@@ -83,12 +83,13 @@ export function run(
   const applyEnv = (src: Record<string, string | undefined>, explicit: boolean): void => {
     for (const [k, v] of Object.entries(src)) {
       if (v === undefined) continue;
-      if (passthrough.has(k)) {
-        childEnv[k] = v;
+      // Secret-like variables are never passed to worker-controlled code.
+      // This check must precede passthrough so policy cannot re-enable secrets.
+      if (/TOKEN|SECRET|KEY|PASSWORD|CREDENTIAL/i.test(k)) {
         continue;
       }
-      // Drop secret-like env vars
-      if (/TOKEN|SECRET|KEY|PASSWORD|CREDENTIAL/i.test(k)) {
+      if (passthrough.has(k)) {
+        childEnv[k] = v;
         continue;
       }
       if (explicit) childEnv[k] = v;
