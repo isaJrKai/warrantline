@@ -598,7 +598,6 @@ export async function enrollMcpClient(
       throw new Error('client already has an enrolled credential; revoke it before re-enrolling');
     }
     const token = randomBytes(32).toString('base64url');
-    await saveMcpClientCredential(repoRoot, row.connectionId, token);
     const credentialFingerprint = sha256Sync(token);
     const signedEvents = await checkedLedger(repoRoot);
     const hasSignedObservation = signedEvents.some(event =>
@@ -606,25 +605,28 @@ export async function enrollMcpClient(
       && event.connection_id === row.connectionId
       && event.fingerprint === row.fingerprint,
     );
-    if (!hasSignedObservation) {
+    try {
+      // Persist the secret first in a private per-user file; if the signed ledger
+      // write fails, remove it. No plaintext credential is returned to callers.
+      await saveMcpClientCredential(repoRoot, row.connectionId, token);
+      if (!hasSignedObservation) {
+        await appendConnectionEventUnlocked(repoRoot, {
+          type: 'connection_seen',
+          connection_id: row.connectionId,
+          fingerprint: row.fingerprint,
+          connection_type: 'mcp_client',
+          client_name: row.clientName,
+          client_version: row.clientVersion,
+          protocol_version: row.protocolVersion,
+          identity_source: 'peer_asserted_mcp_client_info',
+        });
+      }
       await appendConnectionEventUnlocked(repoRoot, {
-        type: 'connection_seen',
+        type: 'connection_credential_set',
         connection_id: row.connectionId,
         fingerprint: row.fingerprint,
-        connection_type: 'mcp_client',
-        client_name: row.clientName,
-        client_version: row.clientVersion,
-        protocol_version: row.protocolVersion,
-        identity_source: 'peer_asserted_mcp_client_info',
-      });
-    }
-    try {
-      await appendConnectionEventUnlocked(repoRoot, {
-      type: 'connection_credential_set',
-      connection_id: row.connectionId,
-      fingerprint: row.fingerprint,
-      credential_fingerprint: credentialFingerprint,
-      reason: reason.trim(),
+        credential_fingerprint: credentialFingerprint,
+        reason: reason.trim(),
       });
     } catch (error) {
       await removeMcpClientCredential(repoRoot, row.connectionId).catch(() => undefined);
