@@ -7,8 +7,11 @@ import { mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { spawn, execSync } from 'node:child_process';
+import { generateLedgerKey } from '../../src/io/ledger-signing.js';
+import { approveMcpConnection, enrollMcpClient, identifyMcpClient, recordMcpClientSeen } from '../../src/commands/connections.js';
 
 import { cliRunner, cliRunnerArgv } from '../helpers.js';
+const previousConfig = process.env.WRRNTLINE_CONFIG_DIR;
 const CLI_DIR = path.resolve(fileURLToPath(new URL('.', import.meta.url)), '../..');
 
 interface McpResponse {
@@ -51,17 +54,34 @@ async function mcpExchange(repoDir: string, requests: object[]): Promise<McpResp
 
 describe('Stage 5: wrrntline mcp (stdio JSON-RPC)', () => {
   let repoDir: string;
+  let configDir: string;
+
+  async function approvedClientInitialize(): Promise<object> {
+    const clientInfo = { name: 'Warrantline Integration Client', version: '1.0.0' };
+    const identity = identifyMcpClient(clientInfo, '2025-06-18');
+    await recordMcpClientSeen(repoDir, identity);
+    await enrollMcpClient(repoDir, identity.connectionId, 'Integration test client enrollment');
+    await approveMcpConnection(repoDir, identity.connectionId, 'Integration test read-only approval', 1);
+    return { jsonrpc: '2.0', id: 1, method: 'initialize', params: { protocolVersion: '2025-06-18', clientInfo } };
+  }
 
   beforeEach(async () => {
     repoDir = await makeTempRepo();
+    configDir = await mkdtemp(path.join(tmpdir(), 'wrrntline-config-'));
+    process.env.WRRNTLINE_CONFIG_DIR = configDir;
+    await generateLedgerKey();
     execSync(`${cliRunner()} init`, { cwd: repoDir, stdio: 'pipe' });
   });
 
-  afterEach(async () => { await rm(repoDir, { recursive: true, force: true }); });
+  afterEach(async () => {
+    if (previousConfig === undefined) delete process.env.WRRNTLINE_CONFIG_DIR;
+    else process.env.WRRNTLINE_CONFIG_DIR = previousConfig;
+    await Promise.all([rm(repoDir, { recursive: true, force: true }), rm(configDir, { recursive: true, force: true })]);
+  });
 
   it('initializes with server info and protocol version', async () => {
     const [init] = await mcpExchange(repoDir, [
-      { jsonrpc: '2.0', id: 1, method: 'initialize', params: {} },
+      { jsonrpc: '2.0', id: 1, method: 'initialize', params: { protocolVersion: '2025-06-18', clientInfo: { name: 'Test Client', version: '1.0' } } },
     ]);
     expect(init.id).toBe(1);
     expect(init.result?.serverInfo?.name).toBe('wrrntline');
@@ -71,10 +91,13 @@ describe('Stage 5: wrrntline mcp (stdio JSON-RPC)', () => {
   });
 
   it('advertises only the explicit read-only tool allowlist', async () => {
-    const [tools] = await mcpExchange(repoDir, [
+    const initialize = await approvedClientInitialize();
+    const responses = await mcpExchange(repoDir, [
+      initialize,
       { jsonrpc: '2.0', id: 2, method: 'tools/list' },
     ]);
-    const listed = tools.result?.tools ?? [];
+    const tools = responses.find(r => r.id === 2);
+    const listed = tools?.result?.tools ?? [];
     const names = listed.map(t => t.name);
     const expectedReadOnly = [
       'list_tasks', 'get_task', 'status', 'stale', 'conflicts', 'doctor',
@@ -89,15 +112,18 @@ describe('Stage 5: wrrntline mcp (stdio JSON-RPC)', () => {
   });
 
   it('rejects direct calls to former state-changing MCP tools', async () => {
+    const initialize = await approvedClientInitialize();
     const responses = await mcpExchange(repoDir, [
+      initialize,
       { jsonrpc: '2.0', id: 20, method: 'tools/call', params: { name: 'get_packet', arguments: { task_id: 'T-0001' } } },
       { jsonrpc: '2.0', id: 21, method: 'tools/call', params: { name: 'lease_take', arguments: { task_id: 'T-0001', worker: 'model' } } },
       { jsonrpc: '2.0', id: 22, method: 'tools/call', params: { name: 'lease_release', arguments: { task_id: 'T-0001', reason: 'model request' } } },
     ]);
-    expect(responses).toHaveLength(3);
-    for (const response of responses) {
-      expect(response.result?.isError).toBe(true);
-      expect(response.result?.content?.[0]?.text).toContain('read-only MCP interface');
+    expect(responses).toHaveLength(4);
+    for (const id of [20, 21, 22]) {
+      const response = responses.find(r => r.id === id);
+      expect(response?.result?.isError).toBe(true);
+      expect(response?.result?.content?.[0]?.text).toContain('fixed read-only allowlist');
     }
   });
 
@@ -106,21 +132,26 @@ describe('Stage 5: wrrntline mcp (stdio JSON-RPC)', () => {
     const original = '<!-- baton:generated -->\noperator-owned snapshot marker\n<!-- /baton:generated -->\n';
     await writeFile(statePath, original);
 
-    const [response] = await mcpExchange(repoDir, [
+    const initialize = await approvedClientInitialize();
+    const responses = await mcpExchange(repoDir, [
+      initialize,
       { jsonrpc: '2.0', id: 30, method: 'tools/call', params: { name: 'status', arguments: {} } },
     ]);
-    expect(response.result?.isError).not.toBe(true);
-    expect(response.result?.content?.[0]?.text).toContain('No tasks');
+    const response = responses.find(r => r.id === 30);
+    expect(response?.result?.isError).not.toBe(true);
+    expect(response?.result?.content?.[0]?.text).toContain('No tasks');
     expect(await readFile(statePath, 'utf8')).toBe(original);
   });
 
   it('answers async tool calls before exit and reports empty state', async () => {
+    const initialize = await approvedClientInitialize();
     const responses = await mcpExchange(repoDir, [
+      initialize,
       { jsonrpc: '2.0', id: 3, method: 'tools/call', params: { name: 'status', arguments: {} } },
       { jsonrpc: '2.0', id: 4, method: 'tools/call', params: { name: 'list_tasks', arguments: {} } },
       { jsonrpc: '2.0', id: 5, method: 'tools/call', params: { name: 'search_events', arguments: { limit: 5 } } },
     ]);
-    expect(responses.length).toBe(3);
+    expect(responses.length).toBe(5);
     const byId = new Map(responses.map(r => [r.id, r]));
     const status = byId.get(3);
     expect(status?.result?.content?.[0]?.text).toContain('No tasks');
@@ -131,7 +162,9 @@ describe('Stage 5: wrrntline mcp (stdio JSON-RPC)', () => {
   });
 
   it('v1.3 tools: next_task, project_done, search_files, list_workers respond', async () => {
+    const initialize = await approvedClientInitialize();
     const responses = await mcpExchange(repoDir, [
+      initialize,
       { jsonrpc: '2.0', id: 10, method: 'tools/call', params: { name: 'next_task', arguments: {} } },
       { jsonrpc: '2.0', id: 11, method: 'tools/call', params: { name: 'project_done', arguments: {} } },
       { jsonrpc: '2.0', id: 12, method: 'tools/call', params: { name: 'search_files', arguments: { query: 'test readme' } } },
@@ -149,6 +182,19 @@ describe('Stage 5: wrrntline mcp (stdio JSON-RPC)', () => {
     expect(workerList?.result?.content?.[0]?.text).toContain('No worker reputation');
   });
 
+  it('denies tool discovery and calls before operator enrollment and approval', async () => {
+    const responses = await mcpExchange(repoDir, [
+      { jsonrpc: '2.0', id: 40, method: 'initialize', params: { protocolVersion: '2025-06-18', clientInfo: { name: 'Unapproved Client', version: '1.0' } } },
+      { jsonrpc: '2.0', id: 41, method: 'tools/list' },
+      { jsonrpc: '2.0', id: 42, method: 'tools/call', params: { name: 'status', arguments: {} } },
+    ]);
+    const list = responses.find(r => r.id === 41);
+    expect(list?.result?.tools).toEqual([]);
+    const call = responses.find(r => r.id === 42);
+    expect(call?.result?.isError).toBe(true);
+    expect(call?.result?.content?.[0]?.text).toContain('connection admission');
+  });
+
   it('returns -32601 for unknown methods and -32700 for malformed JSON', async () => {
     const runnerArgv = cliRunnerArgv();
     const child = spawn(runnerArgv[0]!, [...runnerArgv.slice(1), 'mcp'], {
@@ -164,6 +210,7 @@ describe('Stage 5: wrrntline mcp (stdio JSON-RPC)', () => {
     const responses = stdout.trim().split('\n').filter(l => l.length > 0).map(l => JSON.parse(l) as McpResponse);
     const parseError = responses.find(r => r.id === null);
     expect(parseError?.error?.code).toBe(-32700);
+    expect(responses.some(r => r.error?.code === -32600)).toBe(true);
     const notFound = responses.find(r => r.id === 9);
     expect(notFound?.error?.code).toBe(-32601);
   });
