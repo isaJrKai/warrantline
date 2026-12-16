@@ -171,6 +171,19 @@ describe('MCP client identity and admission', () => {
     expect(admission.status).toBe('APPROVED');
   });
 
+  it('bounds concurrent unauthenticated handshakes without ledger growth', async () => {
+    const { repo } = await fixture();
+    const identities = Array.from({ length: 80 }, (_, index) =>
+      identifyMcpClient({ name: `Concurrent Untrusted ${index}`, version: '1.0.0' }, '2025-06-18'),
+    );
+    const results = await Promise.allSettled(identities.map(identity => recordMcpClientSeen(repo, identity)));
+    expect(results.filter(result => result.status === 'fulfilled')).toHaveLength(64);
+    expect(results.filter(result => result.status === 'rejected')).toHaveLength(16);
+    const cache = JSON.parse(await readFile(path.join(repo, '.baton', 'mcp-observations.json'), 'utf8')) as { observations: unknown[] };
+    expect(cache.observations).toHaveLength(64);
+    expect((await readFile(path.join(repo, 'project-memory/ledger.jsonl'), 'utf8'))).toBe('');
+  });
+
   it('preflights a corrupt observation cache before writing any credential event', async () => {
     const { repo, identity } = await fixture();
     await recordMcpClientSeen(repo, identity);
