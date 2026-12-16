@@ -21,7 +21,7 @@ npm start
 
 ## Developer check access
 
-The Vercel project must provide the sensitive environment variable `WARRANTLINE_CONSOLE_TOKEN` to Production and Preview. The token is a shared operator credential, not per-user authentication. It is entered into the developer view and held in tab memory only; the UI does not write it to browser storage.
+The Vercel project provides the sensitive environment variable `WARRANTLINE_CONSOLE_TOKEN` to Production only. Preview deployments do not receive the operator credential, so the private runner remains unavailable on previews. The token is a shared operator credential, not per-user authentication. It is entered into the developer view and held in tab memory only; the UI does not write it to browser storage.
 
 The API uses constant-time token comparison, rejects arbitrary operations and branches, applies a small request-body limit, and creates a fresh Vercel Sandbox for every accepted check. It never passes the operator token into the sandbox. The server also has a best-effort per-instance concurrency and short-window rate limiter. **That limiter is not distributed across Vercel instances and is not a substitute for a platform-level firewall/rate-limit policy.**
 
@@ -53,6 +53,6 @@ Only the `main` branch is available. There is no custom command or arbitrary arg
 
 ## Deployment
 
-Vercel's project root is `apps/workspace`. The Angular application and serverless API deploy together. The `WARRANTLINE_CONSOLE_TOKEN` must be configured as a sensitive Production and Preview variable in the Vercel project; never commit it to the repository.
+Vercel's project root is `apps/workspace`. The Angular application and serverless API deploy together. The `WARRANTLINE_CONSOLE_TOKEN` must be configured as a sensitive Production-only variable in the Vercel project; never commit it to the repository. Preview deployments intentionally do not receive this credential.
 
 This remains an experimental hosted surface. The local CLI, local dashboard, signed event ledger and their security controls remain the authoritative Warrantline product.
