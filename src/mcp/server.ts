@@ -356,7 +356,7 @@ function writeMessage(obj: unknown): void {
               ...obj.result,
               content: [{ ...firstText, text: prefix + marker }],
             },
-          });
+          }) ?? 'null';
           if (Buffer.byteLength(candidate, 'utf8') + 1 <= MAX_MCP_RESPONSE_BYTES) {
             best = candidate;
             low = mid + 1;
