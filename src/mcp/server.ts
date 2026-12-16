@@ -313,7 +313,7 @@ function validateToolArguments(tool: ToolDef, raw: unknown): Record<string, unkn
 
 async function callTool(name: string, args: unknown, repoRoot: string) {
   if (!READ_ONLY_TOOLS.has(name)) {
-    return { content: [{ type: 'text', text: `blocked by Torchpass MCP policy: ${name} is not in the fixed read-only allowlist` }], isError: true };
+    return { content: [{ type: 'text', text: `blocked by Warrantline MCP policy: ${name} is not in the fixed read-only allowlist` }], isError: true };
   }
   const tool = TOOLS.find(t => t.name === name);
   if (!tool) {
@@ -323,9 +323,9 @@ async function callTool(name: string, args: unknown, repoRoot: string) {
     const validatedArgs = validateToolArguments(tool, args);
     const output = await tool.handler(validatedArgs, repoRoot);
     const outputBytes = Buffer.from(output, 'utf8');
-    const maxOutputBytes = 256 * 1024;
+    const maxOutputBytes = 255 * 1024;
     const text = outputBytes.length > maxOutputBytes
-      ? outputBytes.subarray(0, maxOutputBytes).toString('utf8') + String.fromCharCode(10, 10) + '[Torchpass: response truncated at 256 KiB]'
+      ? outputBytes.subarray(0, maxOutputBytes).toString('utf8') + String.fromCharCode(10, 10) + '[Warrantline: response truncated at 255 KiB]'
       : output;
     return { content: [{ type: 'text', text }] };
   } catch (err) {
@@ -334,12 +334,55 @@ async function callTool(name: string, args: unknown, repoRoot: string) {
   }
 }
 
+const MAX_MCP_RESPONSE_BYTES = 256 * 1024;
+
 function writeMessage(obj: unknown): void {
-  process.stdout.write(JSON.stringify(obj) + '\n');
+  let serialized = JSON.stringify(obj);
+  if (Buffer.byteLength(serialized, 'utf8') + 1 > MAX_MCP_RESPONSE_BYTES) {
+    if (isRecord(obj) && isRecord(obj.result) && Array.isArray(obj.result.content)) {
+      const firstText = obj.result.content.find(item => isRecord(item) && typeof item.text === 'string');
+      if (isRecord(firstText) && typeof firstText.text === 'string') {
+        const marker = '\\n\\n[Warrantline: response truncated at 256 KiB]';
+        const source = Buffer.from(firstText.text, 'utf8');
+        let low = 0;
+        let high = source.length;
+        let best: string | undefined;
+        while (low <= high) {
+          const mid = Math.floor((low + high) / 2);
+          const prefix = source.subarray(0, mid).toString('utf8');
+          const candidate = JSON.stringify({
+            ...obj,
+            result: {
+              ...obj.result,
+              content: [{ ...firstText, text: prefix + marker }],
+            },
+          });
+          if (Buffer.byteLength(candidate, 'utf8') + 1 <= MAX_MCP_RESPONSE_BYTES) {
+            best = candidate;
+            low = mid + 1;
+          } else {
+            high = mid - 1;
+          }
+        }
+        if (best !== undefined) serialized = best;
+      }
+    }
+    if (Buffer.byteLength(serialized, 'utf8') + 1 > MAX_MCP_RESPONSE_BYTES) {
+      const responseId = isRecord(obj) && (typeof obj.id === 'string' || typeof obj.id === 'number' || obj.id === null)
+        ? obj.id
+        : null;
+      serialized = JSON.stringify({
+        jsonrpc: '2.0',
+        id: responseId,
+        error: { code: -32001, message: 'response exceeded the 256 KiB server limit' },
+      });
+    }
+  }
+  process.stdout.write(serialized + '\\n');
 }
 
 const MAX_MCP_LINE_BYTES = 1024 * 1024;
-const OVERSIZED_MCP_LINE = Buffer.concat([Buffer.from('__TORCHPASS_OVERSIZED_LINE__', 'utf8'), Buffer.from([0x0a])]);
+const OVERSIZED_MCP_LINE = Buffer.concat([Buffer.from('__WRRNTLINE_OVERSIZED_LINE__', 'utf8'), Buffer.from([0x0a])]);
 
 class BoundedMcpInput extends Transform {
   private parts: Buffer[] = [];
