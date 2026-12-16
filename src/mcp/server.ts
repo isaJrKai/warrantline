@@ -378,7 +378,7 @@ function writeMessage(obj: unknown): void {
       });
     }
   }
-  process.stdout.write(serialized + '\\n');
+  process.stdout.write(serialized + String.fromCharCode(10));
 }
 
 const MAX_MCP_LINE_BYTES = 1024 * 1024;
