@@ -5,6 +5,8 @@ import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { execSync, spawnSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
+import { generateLedgerKey } from '../../src/io/ledger-signing.js';
+import { approveMcpConnection, enrollMcpClient, identifyMcpClient, recordMcpClientSeen } from '../../src/commands/connections.js';
 
 import { cliRunner, cliRunnerArgv } from '../helpers.js';
 const CLI_DIR = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..', '..');
@@ -256,8 +258,11 @@ describe('v1.3.0: torchpass gate (CI gate)', () => {
 
 // ---------- MCP server ----------
 
-describe('v1.3.0: torchpass mcp (lease/gate tools over stdio)', () => {
+describe('v1.3.0: Warrantline MCP read-only tools over stdio', () => {
   let repoDir: string;
+
+  const clientInfo = { name: 'Warrantline Stage5 Test Client', version: '1.0.0' };
+  const protocolVersion = '2025-06-18';
 
   beforeEach(async () => {
     repoDir = await makeTempRepo();
@@ -267,54 +272,101 @@ describe('v1.3.0: torchpass mcp (lease/gate tools over stdio)', () => {
 
   afterEach(async () => { await rm(repoDir, { recursive: true, force: true }); });
 
-  function callMcp(input: string, cwd: string): { stdout: string; code: number } {
-    // cliRunnerArgv (node + dist/cli.js) — spawning bare `npx` needs a shell on
-    // Windows (npx.cmd), which produced an empty stdout and JSON parse errors.
+  async function prepareApprovedClient(): Promise<{ env: NodeJS.ProcessEnv; configDir: string }> {
+    const configDir = await mkdtemp(path.join(tmpdir(), 'warrantline-mcp-config-'));
+    const previousConfig = process.env.TORCHPASS_CONFIG_DIR;
+    process.env.TORCHPASS_CONFIG_DIR = configDir;
+    try {
+      await generateLedgerKey();
+      const identity = identifyMcpClient(clientInfo, protocolVersion);
+      await recordMcpClientSeen(repoDir, identity);
+      const enrollment = await enrollMcpClient(repoDir, identity.connectionId, 'Stage 5 read-only integration test');
+      await approveMcpConnection(repoDir, identity.connectionId, 'Stage 5 read-only integration test approval', 8);
+      return {
+        env: {
+          TORCHPASS_CONFIG_DIR: configDir,
+          TORCHPASS_CONNECTION_TOKEN: enrollment.token,
+        },
+        configDir,
+      };
+    } finally {
+      if (previousConfig === undefined) delete process.env.TORCHPASS_CONFIG_DIR;
+      else process.env.TORCHPASS_CONFIG_DIR = previousConfig;
+    }
+  }
+
+  function initializeRequest() {
+    return JSON.stringify({
+      jsonrpc: '2.0',
+      id: 1,
+      method: 'initialize',
+      params: { protocolVersion, capabilities: {}, clientInfo },
+    });
+  }
+
+  function callMcp(input: string, cwd: string, env: NodeJS.ProcessEnv): { stdout: string; code: number } {
+    // cliRunnerArgv (node + dist/cli.js) avoids shell differences on Windows.
     const argv = cliRunnerArgv();
     const res = spawnSync(argv[0]!, [...argv.slice(1), 'mcp'], {
-      cwd, input, encoding: 'utf8', timeout: 60000,
+      cwd,
+      env: { ...process.env, ...env },
+      input,
+      encoding: 'utf8',
+      timeout: 60000,
     });
     return { stdout: res.stdout ?? '', code: res.status ?? 1 };
   }
 
-  it('tools/list exposes the lease and gate tools', () => {
-    const res = callMcp(
-      JSON.stringify({ jsonrpc: '2.0', id: 2, method: 'tools/list', params: {} }) + '\n',
-      repoDir,
-    );
-    const resp = JSON.parse(res.stdout.trim()) as { result: { tools: { name: string }[] } };
-    const names = resp.result.tools.map(t => t.name);
-    expect(names).toContain('lease_take');
-    expect(names).toContain('lease_list');
-    expect(names).toContain('lease_release');
-    expect(names).toContain('gate');
-    expect(names).toContain('next_task');
-    expect(names).toContain('project_done');
-    expect(names).toContain('search_files');
-    // verify is never exposed (G21)
-    expect(names).not.toContain('verify');
+  function parseResponses(stdout: string): Map<number, { result?: { tools?: { name: string }[]; content?: { text: string }[]; isError?: boolean } }> {
+    const lines = stdout.trim().split('\n').filter(line => line.length > 0);
+    const responses = lines.map(line => JSON.parse(line) as { id: number; result?: { tools?: { name: string }[]; content?: { text: string }[]; isError?: boolean } });
+    return new Map(responses.map(response => [response.id, response]));
+  }
+
+  it('lists only the approved read-only MCP tools', async () => {
+    const approved = await prepareApprovedClient();
+    try {
+      const res = callMcp(
+        [initializeRequest(), JSON.stringify({ jsonrpc: '2.0', id: 2, method: 'tools/list', params: {} })].join('\n') + '\n',
+        repoDir,
+        approved.env,
+      );
+      expect(res.code).toBe(0);
+      const responses = parseResponses(res.stdout);
+      const names = responses.get(2)?.result?.tools?.map(tool => tool.name) ?? [];
+      expect(names).toContain('lease_list');
+      expect(names).toContain('gate');
+      expect(names).toContain('next_task');
+      expect(names).toContain('project_done');
+      expect(names).toContain('search_files');
+      expect(names).not.toContain('lease_take');
+      expect(names).not.toContain('lease_release');
+      expect(names).not.toContain('verify');
+    } finally {
+      await rm(approved.configDir, { recursive: true, force: true });
+    }
   });
 
-  it('lease_take / lease_list / gate roundtrip over MCP', () => {
-    const res = callMcp(
-      [
-        JSON.stringify({ jsonrpc: '2.0', id: 1, method: 'tools/call', params: { name: 'lease_take', arguments: { task_id: 'T-0001', worker: 'agent-1' } } }),
+  it('serves read-only lease and gate queries but rejects lease mutation', async () => {
+    const approved = await prepareApprovedClient();
+    try {
+      const requests = [
+        initializeRequest(),
         JSON.stringify({ jsonrpc: '2.0', id: 2, method: 'tools/call', params: { name: 'lease_list', arguments: {} } }),
         JSON.stringify({ jsonrpc: '2.0', id: 3, method: 'tools/call', params: { name: 'gate', arguments: {} } }),
-      ].join('\n') + '\n',
-      repoDir,
-    );
-    const lines = res.stdout.trim().split('\n').filter(l => l.length > 0);
-    const byId = new Map(lines.map(l => {
-      const r = JSON.parse(l) as { id: number; result?: { content?: { text: string }[] } };
-      return [r.id, r];
-    }));
-    const leased = byId.get(1)?.result?.content?.[0]?.text ?? '';
-    expect(leased).toContain('leased');
-    const listed = byId.get(2)?.result?.content?.[0]?.text ?? '';
-    expect(listed).toContain('T-0001');
-    const gateOut = byId.get(3)?.result?.content?.[0]?.text ?? '';
-    expect(gateOut).toContain('doctor');
+        JSON.stringify({ jsonrpc: '2.0', id: 4, method: 'tools/call', params: { name: 'lease_take', arguments: { task_id: 'T-0001', worker: 'agent-1' } } }),
+      ];
+      const res = callMcp(requests.join('\n') + '\n', repoDir, approved.env);
+      expect(res.code).toBe(0);
+      const responses = parseResponses(res.stdout);
+      expect(responses.get(2)?.result?.content?.[0]?.text).toContain('No active leases');
+      expect(responses.get(3)?.result?.content?.[0]?.text).toContain('doctor');
+      expect(responses.get(4)?.result?.isError).toBe(true);
+      expect(responses.get(4)?.result?.content?.[0]?.text).toContain('fixed read-only allowlist');
+      expect(runTorchpass(['lease', 'list'], repoDir).stdout).toContain('No active leases');
+    } finally {
+      await rm(approved.configDir, { recursive: true, force: true });
+    }
   });
 });
 
