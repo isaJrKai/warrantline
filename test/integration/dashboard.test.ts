@@ -25,6 +25,13 @@ describe('wrrntline dashboard export', () => {
     expect(html).toContain('No ledger activity yet');
     expect(html).toContain('Read-only snapshot');
     expect(html).toContain("default-src 'none'");
+    expect(html).toContain("base-uri 'none'; form-action 'none'");
+    expect(html).toContain('name="robots" content="noindex, nofollow"');
+    expect(html).toContain('name="referrer" content="no-referrer"');
+    expect(html).toContain('Skip to main content');
+    expect(html).toContain('aria-label="Workspace"');
+    expect(html).toContain('scope="col"');
+    expect(html).toContain('wrrntline dashboard');
     expect(html).not.toContain('<script');
   });
 
