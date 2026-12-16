@@ -1,8 +1,8 @@
-# Torchpass Engineering Doctrine
+# Warrantline Engineering Doctrine
 
 **Status:** Normative engineering policy for new work and changes. Existing components are not presumed compliant merely because this document exists.
 
-**Purpose:** Make Torchpass dependable by requiring deliberate problem-solving, disciplined construction, adversarial testing, independent verification and evidence-backed improvement. This doctrine applies to Torchpass itself and to systems it may later help build or assure.
+**Purpose:** Make Warrantline dependable by requiring deliberate problem-solving, disciplined construction, adversarial testing, independent verification and evidence-backed improvement. This doctrine applies to Warrantline itself and to systems it may later help build or assure.
 
 ## 1. Foundational principles
 
@@ -145,13 +145,13 @@ Risk may be raised at any time. A low-risk label never overrides evidence that a
 
 ## 5. Self-development and separation of trust
 
-Torchpass may coordinate work on its own code, but it must not become the sole authority that certifies changes to itself.
+Warrantline may coordinate work on its own code, but it must not become the sole authority that certifies changes to itself.
 
 - The implementation worker cannot control the task's protected acceptance criteria.
 - The verifier cannot rely solely on claims, logs or tests supplied by the worker being judged.
 - Changes to the verifier, policy engine, execution boundary, ledger or trust model require an independent test suite and review path outside the changed component's sole control.
 - Preserve a known-good baseline and a recovery path before changes to critical foundations.
-- No automatic merge, release, production promotion or expansion of permissions solely because Torchpass reports success.
+- No automatic merge, release, production promotion or expansion of permissions solely because Warrantline reports success.
 - Increase autonomy only after bounded pilots demonstrate correct behaviour, safe failure and reliable recovery.
 
 Recommended operating responsibilities:
@@ -161,7 +161,7 @@ Recommended operating responsibilities:
 | Product owner | Sets objectives, priorities, risk tolerance and approval boundaries |
 | Architect / independent reviewer | Defines architecture and acceptance criteria; challenges designs and evidence |
 | Implementation worker | Makes bounded changes and supplies reproducible evidence |
-| Torchpass | Coordinates tasks, enforces contracts and records verification evidence within its authority |
+| Warrantline | Coordinates tasks, enforces contracts and records verification evidence within its authority |
 | Independent CI / assurance | Runs protected checks outside the implementation worker's control |
 
 ## 6. Evidence and release requirements
@@ -183,7 +183,7 @@ Do not claim enterprise readiness, regulatory compliance, financial trustworthin
 
 Finance, healthcare, robotics, aerospace and other high-consequence domains are potential application areas, not capabilities implied by this document. Each requires its own threat model, domain contracts, evidence sources, failure semantics, operational controls and applicable professional or regulatory assessment.
 
-For example, verifying a payment requires defining the distinction between instruction accepted, funds debited, settlement final and beneficiary credited. Verifying a robot task requires independent, time-aligned physical observations; a robot's self-report is not sufficient. Torchpass must not infer a high-consequence outcome from a weaker signal.
+For example, verifying a payment requires defining the distinction between instruction accepted, funds debited, settlement final and beneficiary credited. Verifying a robot task requires independent, time-aligned physical observations; a robot's self-report is not sufficient. Warrantline must not infer a high-consequence outcome from a weaker signal.
 
 ## 8. Acceptance statement
 
