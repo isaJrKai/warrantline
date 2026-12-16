@@ -273,7 +273,7 @@ npm run sbom          # SPDX bill of materials -> wrrntline.spdx.json
 
 Coverage is measured and gated by a ratchet (thresholds only move up); see
 CONTRIBUTING.md. CI runs the same gates plus `npm audit`, an SPDX SBOM
-artifact, CodeQL, and a 3-OS x Node 20/22/24 matrix.
+artifact, CodeQL, and a 2-OS (Ubuntu/Windows) x Node 20/22/24 matrix; macOS coverage is currently deferred.
 
 Status: Stages 1–5 (Packets, Verify, Freshness, View, and Reach) are implemented. v1.3 added retrieval and the orchestrator core; v1.3.1 locked the tests workers are judged by; v1.3.2–1.8.0 hardened trust boundaries, concurrency, supply-chain controls and release packaging; v1.8.1 established the Warrantline package and CLI identity, published on npm as `wrrntline@1.8.1`. Feature-frozen until the tool has 10 real handoffs behind it. Node >= 20.
 
