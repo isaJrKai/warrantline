@@ -810,10 +810,9 @@ connections
     try {
       await requireConnectionConfirmation('ENROLL', connectionId);
       const result = await enrollMcpClient(process.cwd(), connectionId, opts.reason);
-      console.log('Credential enrolled. The plaintext token is shown once; store it only in this MCP server process environment.');
-      console.log('  WRRNTLINE_CONNECTION_TOKEN=' + result.token);
+      console.log('Credential enrolled and stored in the owner-only local Warrantline configuration directory.');
       console.log('  Credential fingerprint: ' + result.credentialFingerprint);
-      console.log('Do not paste this token into prompts, source control, logs, or project-memory files.');
+      console.log('The plaintext credential is never displayed or written to project files.');
     } catch (err) {
       console.error('ERROR connections enroll: ' + (err as Error).message);
       process.exit(1);
