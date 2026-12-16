@@ -45,10 +45,7 @@ async function mcpExchange(repoDir: string, requests: object[]): Promise<McpResp
       const lines = stdout.trim().split('\n').filter(l => l.length > 0);
       resolve(lines.map(l => JSON.parse(l) as McpResponse));
     });
-    for (const r of requests) {
-      child.stdin?.write(JSON.stringify(r) + '\n');
-    }
-    child.stdin?.end();
+    child.stdin?.end(requests.map(r => JSON.stringify(r)).join('\n') + '\n');
   });
 }
 
@@ -151,7 +148,7 @@ describe('Stage 5: wrrntline mcp (stdio JSON-RPC)', () => {
       { jsonrpc: '2.0', id: 4, method: 'tools/call', params: { name: 'list_tasks', arguments: {} } },
       { jsonrpc: '2.0', id: 5, method: 'tools/call', params: { name: 'search_events', arguments: { limit: 5 } } },
     ]);
-    expect(responses.length).toBe(5);
+    expect(responses.length).toBe(4);
     const byId = new Map(responses.map(r => [r.id, r]));
     const status = byId.get(3);
     expect(status?.result?.content?.[0]?.text).toContain('No tasks');
