@@ -220,6 +220,13 @@ export const PolicySchema = z.object({
 export type Policy = z.infer<typeof PolicySchema>;
 
 // ---------- Ledger events (P0-2, P0-3, P0-4, P0-11) ----------
+export const ChildIdSchema = z.string().regex(/^CH-\d{4}$/);
+export const ChildNameSchema = z.string().trim().min(1).max(80);
+export const ChildKindSchema = z.string().regex(/^[a-z][a-z0-9-]{0,62}$/);
+export const ChildDescriptionSchema = z.string().trim().min(1).max(1000);
+export const ChildStatusSchema = z.enum(['registered', 'active', 'suspended', 'archived']);
+export type ChildStatus = z.infer<typeof ChildStatusSchema>;
+
 const baseEvent = z.object({
   v: z.literal(1),
   id: z.string().regex(/^e-\d{6}$/),
@@ -387,6 +394,20 @@ export const LedgerEventSchema = z.discriminatedUnion('type', [
     remapped_claims: z.number().int().min(0),
     remapped_runs: z.number().int().min(0),
     reason: z.string(),
+  }),
+  baseEvent.extend({
+    type: z.literal('child_registered'),
+    child_id: ChildIdSchema,
+    name: ChildNameSchema,
+    kind: ChildKindSchema,
+    description: ChildDescriptionSchema.optional(),
+  }),
+  baseEvent.extend({
+    type: z.literal('child_status_changed'),
+    child_id: ChildIdSchema,
+    from: ChildStatusSchema,
+    to: ChildStatusSchema,
+    reason: z.string().trim().min(5).max(500),
   }),
 ]);
 export type LedgerEvent = z.infer<typeof LedgerEventSchema>;

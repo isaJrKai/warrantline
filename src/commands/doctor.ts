@@ -17,6 +17,7 @@ import { readFileAtRef } from '../services/git.js';
 import { withLock } from '../io/lock.js';
 import type { LedgerEvent } from '../core/schemas.js';
 import { verifyLedgerSignatures } from '../io/ledger-signing.js';
+import { replayChildren } from '../core/children.js';
 
 function parseFrontMatter(text: string): { frontMatter: Record<string, unknown>; body: string } | null {
   const m = text.match(/^---\n([\s\S]*?)\n---\n([\s\S]*)$/);
@@ -142,6 +143,18 @@ export async function doctor(repoRoot: string): Promise<{ findings: DoctorFindin
       level: 'warning',
       code: 'W_LEDGER_UNSIGNED_LEGACY',
       message: signatureReport.unsignedLegacyEvents + ' legacy event(s) before the first signature are hash-chained but not cryptographically signed',
+    });
+  }
+
+  // 2e. Child lifecycle is ledger-derived; impossible transitions are integrity errors.
+  try {
+    replayChildren(events);
+  } catch (err) {
+    findings.push({
+      level: 'error',
+      code: 'E_CHILD_LIFECYCLE',
+      message: 'child registry history is invalid: ' + (err as Error).message,
+      fix: 'Preserve the original ledger and reconcile the conflicting child lifecycle events; do not rewrite signed history.',
     });
   }
 

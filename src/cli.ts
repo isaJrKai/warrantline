@@ -35,6 +35,7 @@ import { formatHarnessReport } from './harness/report.js';
 import { readLedger } from './io/ledger-file.js';
 import { generateLedgerKey, trustLedgerPublicKeyFile, exportActiveLedgerPublicKey, verifyLedgerSignatures } from './io/ledger-signing.js';
 import { harnessBuild } from './harness/build.js';
+import { registerChild, listChildren, showChild, setChildStatus, formatChildren, formatChild } from './commands/children.js';
 import type { TargetTool } from './harness/types.js';
 
 const program = new Command();
@@ -1123,5 +1124,80 @@ program
       process.exit(e.exitCode ?? 1);
     }
   });
+
+
+// wrrntline child — event-sourced child identity and lifecycle.
+const child = program.command('child')
+  .description('register and manage computational child identities');
+
+child
+  .command('register <name>')
+  .description('register a child in the append-only developmental ledger')
+  .requiredOption('--kind <kind>', 'child kind as a lowercase kebab-case identifier')
+  .option('--description <text>', 'short description of the child')
+  .option('--allow-branch', 'allow writing on a non-base branch')
+  .action(async (name: string, opts: { kind: string; description?: string; allowBranch?: boolean }) => {
+    try {
+      const result = await registerChild(process.cwd(), {
+        name, kind: opts.kind, description: opts.description, allowBranch: opts.allowBranch,
+      });
+      console.log('Child registered.');
+      console.log('  ID: ' + result.childId);
+      console.log('  Name: ' + result.name);
+      console.log('  Kind: ' + result.kind);
+      console.log('  Status: ' + result.status);
+    } catch (err) {
+      const e = err as Error & { exitCode?: number };
+      console.error('ERROR child register: ' + e.message);
+      process.exit(e.exitCode ?? 1);
+    }
+  });
+
+child
+  .command('list')
+  .description('list registered children from the event ledger')
+  .option('--json', 'print machine-readable JSON')
+  .action(async (opts: { json?: boolean }) => {
+    try {
+      const children = await listChildren(process.cwd());
+      console.log(opts.json ? JSON.stringify(children, null, 2) : formatChildren(children));
+    } catch (err) {
+      const e = err as Error & { exitCode?: number };
+      console.error('ERROR child list: ' + e.message);
+      process.exit(e.exitCode ?? 1);
+    }
+  });
+
+child
+  .command('show <child-id>')
+  .description('show a child identity and its derived lifecycle state')
+  .action(async (childId: string) => {
+    try {
+      console.log(formatChild(await showChild(process.cwd(), childId)));
+    } catch (err) {
+      const e = err as Error & { exitCode?: number };
+      console.error('ERROR child show: ' + e.message);
+      process.exit(e.exitCode ?? 1);
+    }
+  });
+
+child
+  .command('status <child-id> <status>')
+  .description('change child status: active | suspended | archived')
+  .requiredOption('--reason <text>', 'operator reason recorded in the ledger')
+  .option('--allow-branch', 'allow writing on a non-base branch')
+  .action(async (childId: string, status: string, opts: { reason: string; allowBranch?: boolean }) => {
+    try {
+      const result = await setChildStatus(process.cwd(), childId, status, opts.reason, {
+        allowBranch: opts.allowBranch,
+      });
+      console.log('Child ' + result.childId + ' is now ' + result.status + '.');
+    } catch (err) {
+      const e = err as Error & { exitCode?: number };
+      console.error('ERROR child status: ' + e.message);
+      process.exit(e.exitCode ?? 1);
+    }
+  });
+
 
 program.parse(process.argv);
