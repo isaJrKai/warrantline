@@ -35,7 +35,7 @@ import { formatHarnessReport } from './harness/report.js';
 import { readLedger } from './io/ledger-file.js';
 import { generateLedgerKey, trustLedgerPublicKeyFile, exportActiveLedgerPublicKey, verifyLedgerSignatures } from './io/ledger-signing.js';
 import { harnessBuild } from './harness/build.js';
-import { registerChild, listChildren, showChild, setChildStatus, formatChildren, formatChild } from './commands/children.js';
+import { registerChild, listChildren, showChild, setChildStatus, recordChildCapability, formatChildren, formatChild } from './commands/children.js';
 import type { TargetTool } from './harness/types.js';
 
 const program = new Command();
@@ -1177,6 +1177,25 @@ child
     } catch (err) {
       const e = err as Error & { exitCode?: number };
       console.error('ERROR child show: ' + e.message);
+      process.exit(e.exitCode ?? 1);
+    }
+  });
+
+child
+  .command('capability <child-id> <capability>')
+  .description('record a capability backed by an accepted Warrantline task')
+  .requiredOption('--task <T-id>', 'accepted task providing the evidence')
+  .requiredOption('--note <text>', 'short explanation of what the accepted work demonstrates')
+  .option('--allow-branch', 'allow writing on a non-base branch')
+  .action(async (childId: string, capability: string, opts: { task: string; note: string; allowBranch?: boolean }) => {
+    try {
+      const result = await recordChildCapability(process.cwd(), childId, capability, opts.task, opts.note, {
+        allowBranch: opts.allowBranch,
+      });
+      console.log('Capability recorded for ' + result.childId + ': ' + capability);
+    } catch (err) {
+      const e = err as Error & { exitCode?: number };
+      console.error('ERROR child capability: ' + e.message);
       process.exit(e.exitCode ?? 1);
     }
   });

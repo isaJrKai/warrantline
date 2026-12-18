@@ -66,7 +66,7 @@ Warrantline never merges. Accept records the verdict; merge through your normal 
 | `wrrntline init` | Scaffold `project-memory/`, `.baton/policy.yml`, pointer blocks. `--rules-file <path>` also writes the pointer to `.cursorrules` etc. |
 | `wrrntline decide` / `decide accept\|reject` | Record architectural decisions with `areas` (globs) |
 | `wrrntline task new\|ready\|list\|show\|lint\|block\|unblock\|unlock` | Task lifecycle; `ready` locks with hash; `lint` shows check strength; `new --allow-protected` lets the task change test files |
-| `wrrntline child register/list/show/status` | Experimental event-sourced child identity and lifecycle registry |
+| `wrrntline child register/list/show/status/capability` | Experimental child identity, lifecycle and evidence-backed capability registry |
 | `wrrntline packet <T-id>` | Compile the worker brief under a token budget |
 | `wrrntline report check <path>` | Validate a closeout report against the real diff |
 | `wrrntline verify <T-id>` | Run all checks in a detached worktree; verdict table with check strength |
@@ -102,7 +102,7 @@ wrrntline child status CH-0001 suspended --reason "Paused for inspection"
 
 Lifecycle states are registered, active, suspended and terminal archived. Status changes require an operator reason and are checked against the previous state. See [the child registry design](docs/children-and-nursery.md).
 
-This first slice records identity and lifecycle only. It does not execute child code, create a sandbox, define curricula or promote capabilities.
+Capability records require an active child and an accepted Warrantline task; they retain the exact accepted commit as evidence. They do not automatically infer learning or prove general intelligence. The registry still does not execute child code, create a sandbox or define curricula.
 
 ## MCP server
 

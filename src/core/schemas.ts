@@ -409,5 +409,13 @@ export const LedgerEventSchema = z.discriminatedUnion('type', [
     to: ChildStatusSchema,
     reason: z.string().trim().min(5).max(500),
   }),
+  baseEvent.extend({
+    type: z.literal('child_capability_recorded'),
+    child_id: ChildIdSchema,
+    capability: z.string().regex(/^[a-z][a-z0-9-]{0,62}$/),
+    task: z.string().regex(/^T-\\d{4}$/),
+    commit: z.string().regex(/^[0-9a-f]{7,40}$/),
+    note: z.string().trim().min(5).max(500),
+  }),
 ]);
 export type LedgerEvent = z.infer<typeof LedgerEventSchema>;

@@ -10,6 +10,13 @@ export interface ChildRecord {
   registeredAt: string;
   updatedAt: string;
   statusReason?: string;
+  capabilities: {
+    capability: string;
+    taskId: string;
+    commit: string;
+    note: string;
+    recordedAt: string;
+  }[];
 }
 
 const ALLOWED_TRANSITIONS: Record<ChildStatus, readonly ChildStatus[]> = {
@@ -30,8 +37,15 @@ export function canTransitionChild(from: ChildStatus, to: ChildStatus): boolean 
  */
 export function replayChildren(events: LedgerEvent[]): ChildRecord[] {
   const children = new Map<string, ChildRecord>();
+  const acceptedCommits = new Map<string, Set<string>>();
 
   for (const event of events) {
+    if (event.type === 'accepted') {
+      const commits = acceptedCommits.get(event.task) ?? new Set<string>();
+      commits.add(event.commit);
+      acceptedCommits.set(event.task, commits);
+      continue;
+    }
     if (event.type === 'child_registered') {
       if (children.has(event.child_id)) {
         throw new Error('duplicate child registration in ledger: ' + event.child_id);
@@ -44,7 +58,33 @@ export function replayChildren(events: LedgerEvent[]): ChildRecord[] {
         status: 'registered',
         registeredAt: event.ts,
         updatedAt: event.ts,
+        capabilities: [],
       });
+      continue;
+    }
+
+    if (event.type === 'child_capability_recorded') {
+      const child = children.get(event.child_id);
+      if (!child) {
+        throw new Error('child capability event precedes registration: ' + event.child_id);
+      }
+      if (child.status !== 'active') {
+        throw new Error('capability evidence requires an active child: ' + event.child_id);
+      }
+      if (!acceptedCommits.get(event.task)?.has(event.commit)) {
+        throw new Error('child capability lacks a preceding accepted task commit: ' + event.task);
+      }
+      if (child.capabilities.some(item => item.capability === event.capability)) {
+        throw new Error('duplicate child capability record: ' + event.capability);
+      }
+      child.capabilities.push({
+        capability: event.capability,
+        taskId: event.task,
+        commit: event.commit,
+        note: event.note,
+        recordedAt: event.ts,
+      });
+      child.updatedAt = event.ts;
       continue;
     }
 

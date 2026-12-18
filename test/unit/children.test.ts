@@ -65,6 +65,34 @@ describe('child lifecycle replay', () => {
     expect(() => replayChildren([registered, event])).toThrow(/history mismatch/);
   });
 
+  it('requires accepted task evidence before replaying a capability', () => {
+    const active: LedgerEvent = {
+      v: 1, id: 'e-000002', ts: '2026-12-18T10:01:00.000Z',
+      type: 'child_status_changed', child_id: 'CH-0001',
+      from: 'registered', to: 'active', reason: 'Nursery checks passed',
+    };
+    const capability: LedgerEvent = {
+      v: 1, id: 'e-000004', ts: '2026-12-18T10:03:00.000Z',
+      type: 'child_capability_recorded', child_id: 'CH-0001',
+      capability: 'compose-affine-transform', task: 'T-0001',
+      commit: 'abcdef1234567', note: 'Accepted composition implementation',
+    };
+    expect(() => replayChildren([registered, active, capability]))
+      .toThrow(/lacks a preceding accepted task commit/);
+    const accepted: LedgerEvent = {
+      v: 1, id: 'e-000003', ts: '2026-12-18T10:02:00.000Z',
+      type: 'accepted', task: 'T-0001', commit: 'abcdef1234567',
+    };
+    const [child] = replayChildren([registered, active, accepted, capability]);
+    expect(child?.capabilities).toEqual([{
+      capability: 'compose-affine-transform',
+      taskId: 'T-0001',
+      commit: 'abcdef1234567',
+      note: 'Accepted composition implementation',
+      recordedAt: '2026-12-18T10:03:00.000Z',
+    }]);
+  });
+
   it('makes archived terminal', () => {
     expect(canTransitionChild('active', 'archived')).toBe(true);
     expect(canTransitionChild('archived', 'active')).toBe(false);
