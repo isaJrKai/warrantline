@@ -294,6 +294,10 @@ The current hosted build supports browser-local request drafts and an operator-o
 
 The hosted interface does not ingest or publish a user's `.baton/` or `project-memory/` data. The CLI, signed event ledger and generated local dashboard remain the authoritative Warrantline product. See [workspace scope and security boundary](docs/workspace.md).
 
+## Womb IR contracts
+
+The Womb IR v0.1 contract checker is available in the CLI. It validates language-neutral JSON contracts, binds registered contracts and implementation entrypoints to SHA-256 hashes in the append-only ledger, checks supplied input/output artifacts, and records pass/fail evidence. See [Womb IR 0.1](docs/womb-ir.md) for the contract format and guarantee boundary. These checks are not formal proofs and do not execute child code.
+
 ## Development
 
 ```bash
