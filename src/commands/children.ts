@@ -177,7 +177,7 @@ export async function recordChildCapability(
 ): Promise<ChildRecord> {
   const childId = ChildIdSchema.parse(childIdInput);
   const capability = zCapability(capabilityInput);
-  const taskId = /^T-\\d{4}$/.test(taskIdInput) ? taskIdInput : (() => { throw new Error('task ID must match T-0001'); })();
+  const taskId = /^T-\d{4}$/.test(taskIdInput) ? taskIdInput : (() => { throw new Error('task ID must match T-0001'); })();
   const note = noteInput.trim();
   if (note.length < 5 || note.length > 500) {
     throw new Error('note must contain between 5 and 500 characters');
