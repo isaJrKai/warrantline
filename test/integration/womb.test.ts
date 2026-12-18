@@ -17,7 +17,7 @@ async function freshRepo(): Promise<string> {
 
 async function prepareContractRepo(repo: string) {
   await mkdir(path.join(repo, '.womb', 'contracts'), { recursive: true });
-  await writeFile(path.join(repo, 'scratch.py'), 'def transform(x): return x * 2\\n');
+  await writeFile(path.join(repo, 'scratch.py'), 'def transform(x): return x * 2\n');
   await writeFile(path.join(repo, '.womb', 'contracts', 'scratch.json'), JSON.stringify({
     ir_version: 'womb-ir/0.1',
     contract_id: 'scratch-transform',
@@ -69,7 +69,7 @@ describe('Womb IR contract commands', () => {
     expect(failed.stdout).toContain('ensures:output-minimum');
 
     const ledgerText = await readFile(path.join(repo, 'project-memory', 'ledger.jsonl'), 'utf8');
-    const events = ledgerText.trim().split('\\n').map(line => JSON.parse(line));
+    const events = ledgerText.trim().split('\n').map(line => JSON.parse(line));
     expect(events.filter(event => event.type === 'womb_contract_verified')).toHaveLength(2);
     expect(events.at(-1).passed).toBe(false);
   });
