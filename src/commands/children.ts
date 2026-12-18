@@ -86,6 +86,7 @@ export async function registerChild(
       kind,
       ...(description ? { description } : {}),
       status: 'registered',
+      capabilities: [],
       registeredAt: ts,
       updatedAt: ts,
     };
