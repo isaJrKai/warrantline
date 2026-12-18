@@ -1,5 +1,5 @@
 import type { LedgerEvent } from './schemas.js';
-import { ChildStatusSchema, type ChildStatus } from './schemas.js';
+import type { ChildStatus } from './schemas.js';
 
 export interface ChildRecord {
   childId: string;
