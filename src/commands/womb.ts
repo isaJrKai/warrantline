@@ -48,6 +48,9 @@ export async function registerWombContract(
       throw new Error('Womb contract version is already registered: '
         + loaded.contract.contract_id + '@' + loaded.contract.version);
     }
+    const ruleCount = loaded.contract.contracts.requires.length
+      + loaded.contract.contracts.ensures.length
+      + loaded.contract.contracts.invariants.length;
     const ts = nowIso();
     await appendLedger(repoRoot, {
       v: 1, id: await nextEventId(repoRoot), ts, type: 'womb_contract_registered',
@@ -55,12 +58,12 @@ export async function registerWombContract(
       file: loaded.file, contract_sha256: loaded.sha256,
       language: loaded.contract.implementation.language,
       entrypoint: loaded.contract.implementation.entrypoint,
-      entrypoint_sha256: loaded.entrypointSha256, rules: loaded.rule_count,
+      entrypoint_sha256: loaded.entrypointSha256, rules: ruleCount,
     });
     return {
       childId, contractId: loaded.contract.contract_id, version: loaded.contract.version,
       file: loaded.file, sha256: loaded.sha256, entrypointSha256: loaded.entrypointSha256,
-      rules: loaded.rule_count, registeredAt: ts,
+      rules: ruleCount, registeredAt: ts,
     };
   });
 }
