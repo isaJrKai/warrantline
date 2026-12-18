@@ -35,6 +35,8 @@ import { formatHarnessReport } from './harness/report.js';
 import { readLedger } from './io/ledger-file.js';
 import { generateLedgerKey, trustLedgerPublicKeyFile, exportActiveLedgerPublicKey, verifyLedgerSignatures } from './io/ledger-signing.js';
 import { harnessBuild } from './harness/build.js';
+import { registerChild, listChildren, showChild, setChildStatus, recordChildCapability, formatChildren, formatChild } from './commands/children.js';
+import { checkWombContract, registerWombContract, verifyWombContract, formatWombCheck, formatWombVerification } from './commands/womb.js';
 import type { TargetTool } from './harness/types.js';
 
 const program = new Command();
@@ -1123,5 +1125,157 @@ program
       process.exit(e.exitCode ?? 1);
     }
   });
+
+
+// wrrntline child — event-sourced child identity and lifecycle.
+const child = program.command('child')
+  .description('register and manage computational child identities');
+
+child
+  .command('register <name>')
+  .description('register a child in the append-only developmental ledger')
+  .requiredOption('--kind <kind>', 'child kind as a lowercase kebab-case identifier')
+  .option('--description <text>', 'short description of the child')
+  .option('--allow-branch', 'allow writing on a non-base branch')
+  .action(async (name: string, opts: { kind: string; description?: string; allowBranch?: boolean }) => {
+    try {
+      const result = await registerChild(process.cwd(), {
+        name, kind: opts.kind, description: opts.description, allowBranch: opts.allowBranch,
+      });
+      console.log('Child registered.');
+      console.log('  ID: ' + result.childId);
+      console.log('  Name: ' + result.name);
+      console.log('  Kind: ' + result.kind);
+      console.log('  Status: ' + result.status);
+    } catch (err) {
+      const e = err as Error & { exitCode?: number };
+      console.error('ERROR child register: ' + e.message);
+      process.exit(e.exitCode ?? 1);
+    }
+  });
+
+child
+  .command('list')
+  .description('list registered children from the event ledger')
+  .option('--json', 'print machine-readable JSON')
+  .action(async (opts: { json?: boolean }) => {
+    try {
+      const children = await listChildren(process.cwd());
+      console.log(opts.json ? JSON.stringify(children, null, 2) : formatChildren(children));
+    } catch (err) {
+      const e = err as Error & { exitCode?: number };
+      console.error('ERROR child list: ' + e.message);
+      process.exit(e.exitCode ?? 1);
+    }
+  });
+
+child
+  .command('show <child-id>')
+  .description('show a child identity and its derived lifecycle state')
+  .action(async (childId: string) => {
+    try {
+      console.log(formatChild(await showChild(process.cwd(), childId)));
+    } catch (err) {
+      const e = err as Error & { exitCode?: number };
+      console.error('ERROR child show: ' + e.message);
+      process.exit(e.exitCode ?? 1);
+    }
+  });
+
+child
+  .command('capability <child-id> <capability>')
+  .description('record a capability backed by an accepted Warrantline task')
+  .requiredOption('--task <T-id>', 'accepted task providing the evidence')
+  .requiredOption('--note <text>', 'short explanation of what the accepted work demonstrates')
+  .option('--allow-branch', 'allow writing on a non-base branch')
+  .action(async (childId: string, capability: string, opts: { task: string; note: string; allowBranch?: boolean }) => {
+    try {
+      const result = await recordChildCapability(process.cwd(), childId, capability, opts.task, opts.note, {
+        allowBranch: opts.allowBranch,
+      });
+      console.log('Capability recorded for ' + result.childId + ': ' + capability);
+    } catch (err) {
+      const e = err as Error & { exitCode?: number };
+      console.error('ERROR child capability: ' + e.message);
+      process.exit(e.exitCode ?? 1);
+    }
+  });
+
+child
+  .command('status <child-id> <status>')
+  .description('change child status: active | suspended | archived')
+  .requiredOption('--reason <text>', 'operator reason recorded in the ledger')
+  .option('--allow-branch', 'allow writing on a non-base branch')
+  .action(async (childId: string, status: string, opts: { reason: string; allowBranch?: boolean }) => {
+    try {
+      const result = await setChildStatus(process.cwd(), childId, status, opts.reason, {
+        allowBranch: opts.allowBranch,
+      });
+      console.log('Child ' + result.childId + ' is now ' + result.status + '.');
+    } catch (err) {
+      const e = err as Error & { exitCode?: number };
+      console.error('ERROR child status: ' + e.message);
+      process.exit(e.exitCode ?? 1);
+    }
+  });
+
+
+
+// wrrntline womb — language-neutral child contracts and traceable I/O verification.
+const womb = program.command('womb')
+  .description('validate child contracts and record verifiable I/O evidence');
+const wombContract = womb.command('contract');
+
+wombContract
+  .command('check <file>')
+  .description('validate a Womb IR JSON contract and its implementation entrypoint (read-only)')
+  .action(async (file: string) => {
+    try {
+      console.log(formatWombCheck(await checkWombContract(process.cwd(), file)));
+    } catch (err) {
+      console.error('ERROR womb contract check: ' + (err as Error).message);
+      process.exit(2);
+    }
+  });
+
+wombContract
+  .command('register <child-id> <file>')
+  .description('register an immutable Womb contract and entrypoint hashes in the ledger')
+  .option('--allow-branch', 'allow writing on a non-base branch')
+  .action(async (childId: string, file: string, opts: { allowBranch?: boolean }) => {
+    try {
+      const result = await registerWombContract(process.cwd(), childId, file, opts);
+      console.log('Contract registered.');
+      console.log('  Child: ' + result.childId);
+      console.log('  Contract: ' + result.contractId + '@' + result.version);
+      console.log('  Contract SHA-256: ' + result.sha256);
+      console.log('  Entrypoint SHA-256: ' + result.entrypointSha256);
+      console.log('  Ledger rules: ' + result.rules);
+    } catch (err) {
+      const e = err as Error & { exitCode?: number };
+      console.error('ERROR womb contract register: ' + e.message);
+      process.exit(e.exitCode ?? 1);
+    }
+  });
+
+womb
+  .command('verify <child-id>')
+  .description('verify supplied JSON input/output against a registered contract and record the attempt')
+  .requiredOption('--contract <contract-id>', 'registered contract identifier')
+  .requiredOption('--input <path>', 'repo-relative JSON input artifact')
+  .requiredOption('--output <path>', 'repo-relative JSON output artifact')
+  .option('--allow-branch', 'allow writing on a non-base branch')
+  .action(async (childId: string, opts: { contract: string; input: string; output: string; allowBranch?: boolean }) => {
+    try {
+      const result = await verifyWombContract(process.cwd(), childId, opts.contract, opts.input, opts.output, opts);
+      console.log(formatWombVerification(result));
+      if (!result.passed) process.exit(5);
+    } catch (err) {
+      const e = err as Error & { exitCode?: number };
+      console.error('ERROR womb verify: ' + e.message);
+      process.exit(e.exitCode ?? 1);
+    }
+  });
+
 
 program.parse(process.argv);
