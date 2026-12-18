@@ -1,5 +1,15 @@
 # Changelog
 
+## 1.9.0 — Mother System and Womb IR
+
+**Child lineage:** Adds event-sourced child identities and lifecycle transitions, with capability records bound to accepted Warrantline tasks and their exact commits.
+
+**Womb IR 0.1:** Adds language-neutral JSON child contracts for Python, TypeScript, JavaScript, Rust, Go and other implementations. The checker evaluates explicit preconditions, postconditions and invariants without evaluating untrusted expressions or executing child code.
+
+**Traceable verification:** Contract and implementation entrypoint SHA-256 hashes are registered in Warrantline's append-only ledger. Verification attempts bind input/output hashes, checker version, pass/fail verdicts and failed rule IDs. `doctor` detects invalid histories and changes to registered contract or entrypoint bytes.
+
+**Guarantee boundary:** This release provides declarative JSON I/O contract checks and tamper detection, not formal proofs or sandboxed child execution. Resource budgets remain descriptive until the execution adapter enforces them.
+
 ## 1.8.1 — Warrantline rebrand
 
 Renamed the distributable package and executable to `wrrntline`, updated CLI and MCP product identity, and aligned repository/release documentation. Existing `.baton/` project data remains unchanged for backward compatibility.
