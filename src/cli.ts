@@ -1245,7 +1245,7 @@ wombContract
   .action(async (childId: string, file: string, opts: { allowBranch?: boolean }) => {
     try {
       const result = await registerWombContract(process.cwd(), childId, file, opts);
-      console.log('Womb contract registered.');
+      console.log('Contract registered.');
       console.log('  Child: ' + result.childId);
       console.log('  Contract: ' + result.contractId + '@' + result.version);
       console.log('  Contract SHA-256: ' + result.sha256);

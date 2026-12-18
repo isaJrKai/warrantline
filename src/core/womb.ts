@@ -13,6 +13,10 @@ const RuleSchema = z.object({
   op: z.enum(['exists', 'equals', 'type', 'min', 'max', 'non_empty', 'one_of']),
   expected: z.unknown().optional(),
 }).strict().superRefine((rule, ctx) => {
+  const pathSegments = rule.path.replace(/\[(\d+)\]/g, '.$1').split('.');
+  if (pathSegments.some(segment => ['__proto__', 'prototype', 'constructor'].includes(segment))) {
+    ctx.addIssue({ code: z.ZodIssueCode.custom, message: 'prototype-related path segments are forbidden' });
+  }
   if (rule.op !== 'exists' && rule.op !== 'non_empty' && rule.expected === undefined) {
     ctx.addIssue({ code: z.ZodIssueCode.custom, message: 'operator ' + rule.op + ' requires expected' });
   }
