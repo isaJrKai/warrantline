@@ -280,7 +280,7 @@ export const LedgerEventSchema = z.discriminatedUnion('type', [
   baseEvent.extend({
     type: z.literal('verify_started'),
     run_id: z.string().regex(/^r-\\d{4}$/),
-    task: z.string().regex(/^T-\d{4}$/),
+    task: z.string().regex(/^T-\\d{4}$/),
     base_commit: z.string(),
     head_commit: z.string(),
   }),
