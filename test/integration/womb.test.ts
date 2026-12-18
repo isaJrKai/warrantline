@@ -68,7 +68,7 @@ describe('Womb IR contract commands', () => {
     expect(failed.stdout).toContain('Womb contract FAIL');
     expect(failed.stdout).toContain('ensures:output-minimum');
 
-    const ledgerText = await readFile(path.join(repo, '.baton', 'ledger.jsonl'), 'utf8');
+    const ledgerText = await readFile(path.join(repo, 'project-memory', 'ledger.jsonl'), 'utf8');
     const events = ledgerText.trim().split('\\n').map(line => JSON.parse(line));
     expect(events.filter(event => event.type === 'womb_contract_verified')).toHaveLength(2);
     expect(events.at(-1).passed).toBe(false);
