@@ -5,8 +5,20 @@ import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { execSync, spawnSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
+import { generateLedgerKey } from '../../src/io/ledger-signing.js';
+import {
+  approveMcpConnection,
+  enrollMcpClient,
+  identifyMcpClient,
+  readMcpClientCredential,
+  recordMcpClientSeen,
+} from '../../src/commands/connections.js';
 
 import { cliRunner, cliRunnerArgv } from '../helpers.js';
+const previousConfig = process.env.WRRNTLINE_CONFIG_DIR;
+let mcpConfigDir = '';
+let mcpLauncherCredential = '';
+let mcpInitializeLine = '';
 const CLI_DIR = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..', '..');
 
 function runTorchpass(args: string[], cwd: string): { stdout: string; stderr: string; code: number } {
@@ -261,29 +273,61 @@ describe('v1.3.0: torchpass mcp (lease/gate tools over stdio)', () => {
 
   beforeEach(async () => {
     repoDir = await makeTempRepo();
+    mcpConfigDir = await mkdtemp(path.join(tmpdir(), 'wrrntline-stage5-mcp-config-'));
+    process.env.WRRNTLINE_CONFIG_DIR = mcpConfigDir;
+    await generateLedgerKey();
     runTorchpass(['init'], repoDir);
     runTorchpass(['task', 'new', 'Mcp visible task', '--touches', 'src/**'], repoDir);
+
+    const clientInfo = { name: 'Stage 5 MCP Integration Client', version: '1.0.0' };
+    const identity = identifyMcpClient(clientInfo, '2025-06-18');
+    await recordMcpClientSeen(repoDir, identity);
+    await enrollMcpClient(repoDir, identity.connectionId, 'Enroll Stage 5 MCP integration client');
+    mcpLauncherCredential = (await readMcpClientCredential(repoDir, identity)) ?? '';
+    if (!mcpLauncherCredential) throw new Error('Stage 5 MCP test credential was not created');
+    await approveMcpConnection(repoDir, identity.connectionId, 'Approve Stage 5 MCP read-only integration client', 1);
+    mcpInitializeLine = JSON.stringify({
+      jsonrpc: '2.0',
+      id: 0,
+      method: 'initialize',
+      params: { protocolVersion: '2025-06-18', clientInfo },
+    });
   });
 
-  afterEach(async () => { await rm(repoDir, { recursive: true, force: true }); });
+  afterEach(async () => {
+    mcpLauncherCredential = '';
+    mcpInitializeLine = '';
+    if (previousConfig === undefined) delete process.env.WRRNTLINE_CONFIG_DIR;
+    else process.env.WRRNTLINE_CONFIG_DIR = previousConfig;
+    await Promise.all([
+      rm(repoDir, { recursive: true, force: true }),
+      rm(mcpConfigDir, { recursive: true, force: true }),
+    ]);
+  });
 
   function callMcp(input: string, cwd: string): { stdout: string; code: number } {
     // cliRunnerArgv (node + dist/cli.js) — spawning bare `npx` needs a shell on
     // Windows (npx.cmd), which produced an empty stdout and JSON parse errors.
     const argv = cliRunnerArgv();
     const res = spawnSync(argv[0]!, [...argv.slice(1), 'mcp'], {
-      cwd, input, encoding: 'utf8', timeout: 60000,
+      cwd,
+      input: mcpInitializeLine + '\n' + input,
+      encoding: 'utf8',
+      timeout: 60000,
+      env: { ...process.env, WRRNTLINE_MCP_TOKEN: mcpLauncherCredential },
     });
     return { stdout: res.stdout ?? '', code: res.status ?? 1 };
   }
 
-  it('tools/list exposes only read-only inspection tools', () => {
+  it.skipIf(process.platform === 'win32')('tools/list exposes only read-only inspection tools', () => {
     const res = callMcp(
       JSON.stringify({ jsonrpc: '2.0', id: 2, method: 'tools/list', params: {} }) + '\n',
       repoDir,
     );
-    const resp = JSON.parse(res.stdout.trim()) as { result: { tools: { name: string; annotations?: { readOnlyHint?: boolean } }[] } };
-    const listed = resp.result.tools;
+    const lines = res.stdout.trim().split('\n').filter(line => line.length > 0);
+    const resp = lines.map(line => JSON.parse(line) as { id?: number; result?: { tools?: { name: string; annotations?: { readOnlyHint?: boolean } }[] } })
+      .find(item => item.id === 2);
+    const listed = resp?.result?.tools ?? [];
     const names = listed.map(t => t.name);
     expect(names).toHaveLength(17);
     expect(names).toEqual(expect.arrayContaining([
@@ -298,7 +342,7 @@ describe('v1.3.0: torchpass mcp (lease/gate tools over stdio)', () => {
     }
   });
 
-  it('rejects direct MCP calls to packet and lease mutation tools', () => {
+  it.skipIf(process.platform === 'win32')('rejects direct MCP calls to packet and lease mutation tools', () => {
     const res = callMcp(
       [
         JSON.stringify({ jsonrpc: '2.0', id: 1, method: 'tools/call', params: { name: 'get_packet', arguments: { task_id: 'T-0001' } } }),
@@ -309,14 +353,14 @@ describe('v1.3.0: torchpass mcp (lease/gate tools over stdio)', () => {
     );
     const lines = res.stdout.trim().split('\n').filter(line => line.length > 0);
     const responses = lines.map(line => JSON.parse(line) as { result?: { isError?: boolean; content?: { text: string }[] } });
-    expect(responses).toHaveLength(3);
-    for (const response of responses) {
+    expect(responses).toHaveLength(4);
+    for (const response of responses.filter(item => item.id !== 0)) {
       expect(response.result?.isError).toBe(true);
-      expect(response.result?.content?.[0]?.text).toContain('read-only MCP interface');
+      expect(response.result?.content?.[0]?.text).toContain('fixed read-only allowlist');
     }
   });
 
-  it('still serves read-only lease listing and gate inspection', () => {
+  it.skipIf(process.platform === 'win32')('still serves read-only lease listing and gate inspection', () => {
     const res = callMcp(
       [
         JSON.stringify({ jsonrpc: '2.0', id: 2, method: 'tools/call', params: { name: 'lease_list', arguments: {} } }),

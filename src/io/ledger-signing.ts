@@ -319,3 +319,13 @@ export async function verifyLedgerSignatures(events: LedgerEvent[]): Promise<Led
 export async function hasActiveLedgerKey(): Promise<boolean> {
   return (await activeSigner()) !== null;
 }
+
+/**
+ * Return the public fingerprint of this installation's active local signer.
+ * A trusted public key alone is not an authorization principal: MCP controls
+ * must be issued by the private key owned by this Warrantline installation.
+ */
+export async function getActiveLedgerKeyId(): Promise<string | null> {
+  const signer = await activeSigner();
+  return signer?.keyId ?? null;
+}

@@ -310,6 +310,55 @@ The current hosted build supports browser-local request drafts and an operator-o
 
 The hosted interface does not ingest or publish a user's `.baton/` or `project-memory/` data. The CLI, signed event ledger and generated local dashboard remain the authoritative Warrantline product. See [workspace scope and security boundary](docs/workspace.md).
 
+## Local MCP client admission (Linux and macOS)
+
+The local stdio MCP server is read-only. It does not grant access merely because a client claims a name in MCP `clientInfo`. A local operator must enroll a separate random client credential, install the generated private launcher in the MCP host configuration, and approve the exact enrolled credential for a bounded read-only period.
+
+1. On a trusted local installation, generate or confirm the installation's Ed25519 ledger key and start the MCP client once with the normal CLI command so its peer-asserted identity is recorded as an unverified observation:
+
+   ```bash
+   wrrntline ledger keygen
+   ```
+
+   Configure the MCP host temporarily to run `wrrntline mcp` from the repository root. The initial connection receives no tools until enrolled and approved.
+
+2. From the repository root on `main`, inspect the observed clients:
+
+   ```bash
+   wrrntline connections list
+   ```
+
+   Review the client name, version, identity fingerprint and connection ID. These identity fields are peer-asserted metadata, not proof of vendor or model identity.
+
+3. Enroll only the client you intend to authorize. This action requires a fresh OS operator authentication prompt and an exact interactive confirmation:
+
+   ```bash
+   wrrntline connections enroll mcp_<64-hex-character-id> --reason "Authorize my local read-only MCP client"
+   ```
+
+   Enrollment writes a one-time random credential to the owner-private configuration directory outside the repository (normally `~/.config/wrrntline/mcp-clients`). It stores only the credential fingerprint in the signed ledger and creates a private launcher that reads the credential at runtime. The plaintext credential is never printed or committed.
+
+4. Change the MCP host to execute the exact launcher path printed by the enrollment command, with no additional arguments and with the repository root as its working directory. Restart the MCP client using that launcher.
+
+5. Approve the exact credential fingerprint shown by the inventory:
+
+   ```bash
+   wrrntline connections approve mcp_<64-hex-character-id> --reason "Approve read-only repository inspection" --ttl-hours 8
+   ```
+
+   The approval is limited to the fixed read-only tool allowlist and expires after 1–24 hours. If the credential changes while confirmation is pending, approval is refused and must be reconfirmed.
+
+6. Review or revoke access:
+
+   ```bash
+   wrrntline connections list
+   wrrntline connections revoke mcp_<64-hex-character-id> --reason "Remove this MCP client's access"
+   ```
+
+   Revocation removes the private launcher and credential file and blocks the client on its next protected request. Authority-changing commands are refused away from `main` unless the operator explicitly supplies `--allow-branch`.
+
+Local MCP admission is currently enabled on Linux and macOS only. Windows clients are deliberately denied until equivalent native operator authentication and protected credential storage are implemented. Never place the private MCP credential in project files, prompts, chat messages, or source control.
+
 ## Womb IR contracts
 
 The Womb IR v0.1 contract checker is available in the CLI. It validates language-neutral JSON contracts, binds registered contracts and implementation entrypoints to SHA-256 hashes in the append-only ledger, checks supplied input/output artifacts, and records pass/fail evidence. See [Womb IR 0.1](docs/womb-ir.md) for the contract format and guarantee boundary. These checks are not formal proofs and do not execute child code.

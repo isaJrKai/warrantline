@@ -3,6 +3,7 @@ project-memory/sessions/
 .baton/runs/
 .baton/tmp/
 .baton/cache/
+.baton/cache/mcp-observations.json
 .baton/lock
 .baton/status.html
 # Build artifacts — should never be tracked
