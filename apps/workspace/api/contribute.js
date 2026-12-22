@@ -1,6 +1,6 @@
 import { randomUUID, createHash } from "node:crypto";
 import {
-  COGNITIVE_CHANNELS, PATHS, blobRead, blobWrite, getProvider, json, listPrivate,
+  COGNITIVE_CHANNELS, PATHS, blobRead, blobWrite, buildCognitiveEventLog, getProvider, json, listPrivate,
   methodNotAllowed, readBody, requireSameOrigin, requireSession,
   signRecord, validatePublicProviderUrl, verifyRecord
 } from "./_lib/intelligence.js";
@@ -50,88 +50,6 @@ async function retrieveWorkspaceMemories(query) {
     }
   }
   return matches.sort((a, b) => b.score - a.score).slice(0, 4);
-}
-
-export function buildCognitiveEventLog(input) {
-  const drafts = [
-    {
-      kind: "observation",
-      summary: "A bounded goal and context were submitted to the " + input.channelLabel + " channel.",
-      evidenceRefs: input.evidenceRefs,
-      data: { channelId: input.channelId, inputFingerprint: input.inputFingerprint }
-    },
-    {
-      kind: "memory_retrieval",
-      summary: input.retrievedMemoryIds.length + " accepted workspace memories were retrieved as untrusted context.",
-      evidenceRefs: input.retrievedMemoryIds,
-      data: { retrievedCount: input.retrievedMemoryIds.length, retrieval: "deterministic_lexical" }
-    },
-    {
-      kind: "action",
-      summary: "An inference request was sent to the configured provider and model.",
-      evidenceRefs: [],
-      data: { providerType: input.providerType, modelId: input.modelId, operation: "chat_completion" }
-    },
-    {
-      kind: "observation",
-      summary: "The provider returned a structured model response.",
-      evidenceRefs: input.evidenceRefs,
-      data: { responseFingerprint: input.responseFingerprint }
-    },
-    {
-      kind: "reflection",
-      summary: input.evidenceAssessment || "The model did not provide an evidence assessment.",
-      evidenceRefs: input.evidenceRefs,
-      data: { confidence: input.confidence }
-    },
-    {
-      kind: "memory_proposal",
-      summary: input.suggestedMemoryCount + " memory suggestions were produced; none were saved automatically.",
-      evidenceRefs: [],
-      data: { suggestedCount: input.suggestedMemoryCount, acceptedAutomatically: false }
-    },
-    {
-      kind: "outcome",
-      summary: "The contribution was stored as an unaccepted proposal. No tools, repository changes, policy changes or authority mutations were executed.",
-      evidenceRefs: input.evidenceRefs,
-      data: { accepted: false, toolsExecuted: 0, repositoryWrites: 0 }
-    }
-  ];
-
-  let previousHash = "";
-  return drafts.map((draft, index) => {
-    const unsigned = {
-      schemaVersion: 1,
-      eventId: randomUUID(),
-      sessionId: input.sessionId,
-      sequence: index + 1,
-      occurredAt: new Date().toISOString(),
-      agentId: input.providerType + "/" + input.modelId,
-      kind: draft.kind,
-      summary: draft.summary.slice(0, 2000),
-      evidenceRefs: draft.evidenceRefs.slice(0, 20),
-      data: draft.data,
-      previousHash
-    };
-    const hash = createHash("sha256").update(JSON.stringify(unsigned)).digest("hex");
-    const event = { ...unsigned, hash };
-    previousHash = hash;
-    return event;
-  });
-}
-
-export function verifyCognitiveEventLog(events) {
-  if (!Array.isArray(events)) return false;
-  let previousHash = "";
-  for (let index = 0; index < events.length; index++) {
-    const event = events[index];
-    if (!event || event.sequence !== index + 1 || event.previousHash !== previousHash) return false;
-    const { hash, ...unsigned } = event;
-    const expected = createHash("sha256").update(JSON.stringify(unsigned)).digest("hex");
-    if (typeof hash !== "string" || hash !== expected) return false;
-    previousHash = hash;
-  }
-  return true;
 }
 
 function parseModelJson(value) {
