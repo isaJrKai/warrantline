@@ -55,6 +55,19 @@ interface ChannelAssignment {
   status: string;
 }
 
+interface CognitiveEventRecord {
+  eventId: string;
+  sessionId: string;
+  sequence: number;
+  occurredAt: string;
+  agentId: string;
+  kind: string;
+  summary: string;
+  evidenceRefs: string[];
+  previousHash: string;
+  hash: string;
+}
+
 interface CognitiveContribution {
   id: string;
   channelId: string;
@@ -65,6 +78,7 @@ interface CognitiveContribution {
   occurredAt: string;
   goal: string;
   evidenceRefs: string[];
+  cognitiveEvents: CognitiveEventRecord[];
   result: {
     summary: string;
     findings: string[];
