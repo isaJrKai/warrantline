@@ -41,6 +41,9 @@ import { generateLedgerKey, trustLedgerPublicKeyFile, exportActiveLedgerPublicKe
 import { harnessBuild } from './harness/build.js';
 import { registerChild, listChildren, showChild, setChildStatus, recordChildCapability, formatChildren, formatChild } from './commands/children.js';
 import { checkWombContract, registerWombContract, verifyWombContract, formatWombCheck, formatWombVerification } from './commands/womb.js';
+import { recordCognitiveTrace, readCognitiveEvents } from './cognition/store.js';
+import { rememberMemory, correctMemory, recallMemories } from './memory/episodic.js';
+import type { CognitiveMemoryType, CognitiveTraceKind } from './cognition/schema.js';
 import { appendLedger, nextEventId } from './services/ledger.js';
 import { replayLineageRegistrations } from './core/lineage.js';
 import {
@@ -1142,6 +1145,159 @@ program
     }
   });
 
+
+// wrrntline cognition — auditable cognitive traces and persistent memory (Phase 0).
+const cognition = program.command('cognition')
+  .description('record cognitive activity and manage persistent Mother memory');
+
+cognition
+  .command('trace <kind> <summary>')
+  .description('record an observation, goal, plan, action, decision or reflection')
+  .requiredOption('--session <id>', 'cognitive session identifier')
+  .option('--agent <id>', 'agent namespace', 'warrantline_mother')
+  .option('--details <text>', 'additional structured context; do not include secrets or hidden reasoning')
+  .option('--tags <items>', 'comma-separated tags')
+  .option('--evidence <refs>', 'comma-separated evidence/event references')
+  .action(async (kind: string, summary: string, opts: { session: string; agent: string; details?: string; tags?: string; evidence?: string }) => {
+    try {
+      const event = await recordCognitiveTrace(process.cwd(), {
+        kind: kind as CognitiveTraceKind,
+        summary,
+        sessionId: opts.session,
+        agentId: opts.agent,
+        details: opts.details,
+        tags: opts.tags ? opts.tags.split(',').map(value => value.trim()).filter(Boolean) : [],
+        evidenceRefs: opts.evidence ? opts.evidence.split(',').map(value => value.trim()).filter(Boolean) : [],
+      });
+      console.log('Cognitive trace recorded.');
+      console.log('  Event ID: ' + event.event_id);
+      console.log('  Kind: ' + event.kind);
+      console.log('  Sequence: ' + event.sequence);
+      console.log('  Hash: ' + event.hash);
+    } catch (err) {
+      console.error('ERROR cognition trace: ' + (err as Error).message);
+      process.exit(1);
+    }
+  });
+
+cognition
+  .command('remember <summary>')
+  .description('store a persistent episodic, semantic or procedural memory')
+  .requiredOption('--session <id>', 'cognitive session identifier')
+  .option('--agent <id>', 'agent namespace', 'warrantline_mother')
+  .option('--type <kind>', 'episodic | semantic | procedural', 'episodic')
+  .option('--details <text>', 'additional memory detail')
+  .option('--tags <items>', 'comma-separated tags')
+  .option('--evidence <refs>', 'comma-separated source/evidence references')
+  .option('--confidence <number>', 'optional confidence value between 0 and 1', value => Number.parseFloat(value))
+  .action(async (summary: string, opts: { session: string; agent: string; type: string; details?: string; tags?: string; evidence?: string; confidence?: number }) => {
+    try {
+      const memory = await rememberMemory(process.cwd(), {
+        summary,
+        sessionId: opts.session,
+        agentId: opts.agent,
+        type: opts.type as CognitiveMemoryType,
+        details: opts.details,
+        tags: opts.tags ? opts.tags.split(',').map(value => value.trim()).filter(Boolean) : [],
+        evidenceRefs: opts.evidence ? opts.evidence.split(',').map(value => value.trim()).filter(Boolean) : [],
+        confidence: opts.confidence,
+      });
+      console.log('Cognitive memory stored.');
+      console.log('  Memory ID: ' + memory.memoryId);
+      console.log('  Type: ' + memory.type);
+      console.log('  Agent: ' + memory.agentId);
+      console.log('  Status: ' + memory.status);
+    } catch (err) {
+      console.error('ERROR cognition remember: ' + (err as Error).message);
+      process.exit(1);
+    }
+  });
+
+cognition
+  .command('correct <memory-id> <summary>')
+  .description('correct a memory by appending a replacement while preserving the earlier record')
+  .option('--session <id>', 'new session identifier for the correction')
+  .option('--details <text>', 'explain the correction')
+  .option('--tags <items>', 'replacement comma-separated tags')
+  .option('--evidence <refs>', 'replacement comma-separated evidence references')
+  .action(async (memoryId: string, summary: string, opts: { session?: string; details?: string; tags?: string; evidence?: string }) => {
+    try {
+      const memory = await correctMemory(process.cwd(), memoryId, {
+        summary,
+        sessionId: opts.session,
+        details: opts.details,
+        tags: opts.tags ? opts.tags.split(',').map(value => value.trim()).filter(Boolean) : undefined,
+        evidenceRefs: opts.evidence ? opts.evidence.split(',').map(value => value.trim()).filter(Boolean) : undefined,
+      });
+      console.log('Memory corrected; prior record preserved as superseded.');
+      console.log('  New memory ID: ' + memory.memoryId);
+      console.log('  Supersedes: ' + memoryId);
+      console.log('  Status: ' + memory.status);
+    } catch (err) {
+      console.error('ERROR cognition correct: ' + (err as Error).message);
+      process.exit(1);
+    }
+  });
+
+cognition
+  .command('recall <query>')
+  .description('retrieve active memories using deterministic lexical matching')
+  .option('--agent <id>', 'restrict retrieval to this agent', 'warrantline_mother')
+  .option('--type <kind>', 'restrict to episodic | semantic | procedural')
+  .option('--limit <number>', 'maximum results (1–50)', value => Number.parseInt(value, 10), 8)
+  .action(async (query: string, opts: { agent?: string; type?: string; limit: number }) => {
+    try {
+      const matches = await recallMemories(process.cwd(), query, {
+        agentId: opts.agent,
+        type: opts.type as CognitiveMemoryType | undefined,
+        limit: opts.limit,
+      });
+      if (matches.length === 0) {
+        console.log('No active memories matched the query.');
+        return;
+      }
+      for (const match of matches) {
+        console.log('[' + match.memory.memoryId + '] ' + match.memory.type + '  score=' + match.score);
+        console.log('  ' + match.memory.summary);
+        if (match.memory.details) console.log('  ' + match.memory.details);
+        if (match.memory.evidenceRefs.length > 0) console.log('  evidence: ' + match.memory.evidenceRefs.join(', '));
+      }
+    } catch (err) {
+      console.error('ERROR cognition recall: ' + (err as Error).message);
+      process.exit(1);
+    }
+  });
+
+cognition
+  .command('history')
+  .description('inspect recent cognitive events; outputs summaries, not hidden model reasoning')
+  .option('--session <id>', 'filter by session')
+  .option('--agent <id>', 'filter by agent')
+  .option('--limit <number>', 'maximum events (1–200)', value => Number.parseInt(value, 10), 20)
+  .action(async (opts: { session?: string; agent?: string; limit: number }) => {
+    try {
+      if (!Number.isInteger(opts.limit) || opts.limit < 1 || opts.limit > 200) {
+        throw new Error('history limit must be an integer between 1 and 200');
+      }
+      const events = (await readCognitiveEvents(process.cwd()))
+        .filter(event => opts.session === undefined || event.session_id === opts.session)
+        .filter(event => opts.agent === undefined || event.agent_id === opts.agent)
+        .slice(-opts.limit);
+      if (events.length === 0) {
+        console.log('No cognitive events found.');
+        return;
+      }
+      for (const event of events) {
+        console.log(event.sequence + '  ' + event.occurred_at + '  ' + event.kind + '  ' + event.session_id);
+        console.log('  ' + event.summary);
+        if (event.evidence_refs.length > 0) console.log('  evidence: ' + event.evidence_refs.join(', '));
+        console.log('  hash: ' + event.hash);
+      }
+    } catch (err) {
+      console.error('ERROR cognition history: ' + (err as Error).message);
+      process.exit(1);
+    }
+  });
 
 // wrrntline child — event-sourced child identity and lifecycle.
 const child = program.command('child')
