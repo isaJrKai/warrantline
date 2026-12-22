@@ -42,7 +42,13 @@ async function mcpExchange(repoDir: string, requests: object[], secretToCheck?: 
           cwd: repoDir, stdio: ['pipe', 'pipe', 'pipe'], timeout: 60000,
         })
       : spawn(runnerArgv[0]!, [...runnerArgv.slice(1), 'mcp'], {
-          cwd: repoDir, stdio: ['pipe', 'pipe', 'pipe'], timeout: 60000,
+          cwd: repoDir,
+          stdio: ['pipe', 'pipe', 'pipe'],
+          timeout: 60000,
+          // Source-mode test fallback models the wrapper's environment binding.
+          env: launcherCredential
+            ? { ...process.env, WRRNTLINE_MCP_TOKEN: launcherCredential }
+            : { ...process.env },
         });
     let stdout = '';
     let stderr = '';
@@ -224,11 +230,40 @@ describe('Stage 5: wrrntline mcp (stdio JSON-RPC)', () => {
     expect(await readFile(ledgerPath, 'utf8')).toBe(before);
   });
 
+  it('does not let peer-asserted clientInfo select another enrolled client credential', async () => {
+    const initialize = await approvedClientInitialize();
+    const otherInfo = { name: 'Second Approved MCP Client', version: '1.0.0' };
+    const otherIdentity = identifyMcpClient(otherInfo, '2025-06-18');
+    await recordMcpClientSeen(repoDir, otherIdentity);
+    await enrollMcpClient(repoDir, otherIdentity.connectionId, 'Second independently approved client');
+    await approveMcpConnection(repoDir, otherIdentity.connectionId, 'Second client read-only approval', 1);
+
+    const request = initialize as {
+      jsonrpc: '2.0';
+      id: number;
+      method: string;
+      params: { protocolVersion: string; clientInfo: { name: string; version: string } };
+    };
+    const spoofedInitialize = {
+      ...request,
+      params: { ...request.params, clientInfo: otherInfo },
+    };
+    const responses = await mcpExchange(repoDir, [
+      spoofedInitialize,
+      { jsonrpc: '2.0', id: 72, method: 'tools/list' },
+    ]);
+    expect(responses.find(response => response.id === 72)?.result?.tools).toEqual([]);
+  });
+
   it('keeps the local bearer secret out of CLI output, dashboard HTML and packets', async () => {
     const initialize = await approvedClientInitialize();
     const identity = identifyMcpClient({ name: 'Warrantline Integration Client', version: '1.0.0' }, '2025-06-18');
     const token = await readMcpClientCredential(repoDir, identity);
     expect(token).toBeDefined();
+    expect(launcherCommand).toBeDefined();
+    const launcherText = await readFile(launcherCommand!, 'utf8');
+    expect(launcherText).not.toContain(token!);
+    expect(launcherText).toContain('WRRNTLINE_MCP_TOKEN');
 
     await mcpExchange(repoDir, [initialize, { jsonrpc: '2.0', id: 70, method: 'tools/list' }], token!);
     const connectionsOutput = execSync(`${cliRunner()} connections list`, { cwd: repoDir, encoding: 'utf8' });
