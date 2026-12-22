@@ -177,6 +177,7 @@ describe('MCP client identity and admission', () => {
     await recordMcpClientSeen(repo, identity);
 
     process.env.WRRNTLINE_CONFIG_DIR = path.join(repo, '.baton', 'operator-config');
+    await generateLedgerKey();
     await expect(enrollMcpClient(
       repo,
       identity.connectionId,
@@ -364,7 +365,7 @@ describe('MCP client identity and admission', () => {
   it('rate-limits repeated handshakes for the same unverified identity', async () => {
     const { repo, identity } = await fixture();
     await recordMcpClientSeen(repo, identity);
-    const observationPath = path.join(repo, '.baton', 'mcp-observations.json');
+    const observationPath = path.join(repo, '.baton', 'cache', 'mcp-observations.json');
     const original = await readFile(observationPath, 'utf8');
     for (let index = 0; index < 100; index++) await recordMcpClientSeen(repo, identity);
     expect(await readFile(observationPath, 'utf8')).toBe(original);
@@ -374,7 +375,7 @@ describe('MCP client identity and admission', () => {
   it('bounds unauthenticated identity observations without appending to the signed ledger', async () => {
     const { repo } = await fixture();
     const ledgerPath = path.join(repo, 'project-memory/ledger.jsonl');
-    const observationPath = path.join(repo, '.baton', 'mcp-observations.json');
+    const observationPath = path.join(repo, '.baton', 'cache', 'mcp-observations.json');
     const ledgerBefore = await readFile(ledgerPath, 'utf8');
 
     for (let index = 0; index < 64; index++) {
@@ -443,7 +444,7 @@ describe('MCP client identity and admission', () => {
     await enrollMcpClient(repo, identity.connectionId, 'Enroll client for cache corruption test');
     await approveMcpConnection(repo, identity.connectionId, 'Approve client for cache corruption test', 1);
 
-    const observationPath = path.join(repo, '.baton', 'mcp-observations.json');
+    const observationPath = path.join(repo, '.baton', 'cache', 'mcp-observations.json');
     await writeFile(observationPath, '{not-json', 'utf8');
 
     const inventory = await loadConnectionInventory(repo);
@@ -463,7 +464,7 @@ describe('MCP client identity and admission', () => {
     const results = await Promise.allSettled(identities.map(identity => recordMcpClientSeen(repo, identity)));
     expect(results.filter(result => result.status === 'fulfilled')).toHaveLength(64);
     expect(results.filter(result => result.status === 'rejected')).toHaveLength(16);
-    const cache = JSON.parse(await readFile(path.join(repo, '.baton', 'mcp-observations.json'), 'utf8')) as { observations: unknown[] };
+    const cache = JSON.parse(await readFile(path.join(repo, '.baton', 'cache', 'mcp-observations.json'), 'utf8')) as { observations: unknown[] };
     expect(cache.observations).toHaveLength(64);
     expect((await readFile(path.join(repo, 'project-memory/ledger.jsonl'), 'utf8'))).toBe('');
   });
@@ -481,7 +482,7 @@ describe('MCP client identity and admission', () => {
   it('preflights a corrupt observation cache before writing any credential event', async () => {
     const { repo, identity } = await fixture();
     await recordMcpClientSeen(repo, identity);
-    const observationPath = path.join(repo, '.baton', 'mcp-observations.json');
+    const observationPath = path.join(repo, '.baton', 'cache', 'mcp-observations.json');
     await writeFile(observationPath, '{broken-cache', 'utf8');
     const ledgerPath = path.join(repo, 'project-memory/ledger.jsonl');
     const ledgerBefore = await readFile(ledgerPath, 'utf8');
