@@ -30,16 +30,7 @@ export default async function handler(req, res) {
       throw new Error("Memory acceptance must reference an existing contribution.");
     }
 
-    const contributionFiles = await listPrivate(PATHS.CONTRIBUTION_PREFIX, 100);
-    let sourceContribution = null;
-    for (const item of contributionFiles) {
-      if (!item.pathname.endsWith(sourceContributionId + ".json")) continue;
-      const candidate = await blobRead(item.pathname);
-      if (verifyRecord(candidate) && candidate.id === sourceContributionId) {
-        sourceContribution = candidate;
-        break;
-      }
-    }
+    const sourceContribution = await blobRead(PATHS.CONTRIBUTION_PREFIX + sourceContributionId + ".json");
     if (!sourceContribution || sourceContribution.kind !== "model_contribution") {
       throw new Error("The source model contribution was not found or its integrity check failed.");
     }
