@@ -181,10 +181,10 @@ async function acquireFile(lockPath: string): Promise<string> {
     } catch (error: unknown) {
       if (handle) {
         await handle.close().catch(() => undefined);
-        // Only clean a lock file that this attempt created. A failed exclusive
-        // open does not set handle and can never remove another owner's lock.
+        // Never unlink by pathname after a failed write: another process could
+        // have replaced the path between this open and cleanup. Leave a malformed
+        // owner record in place and fail closed for operator inspection.
         if ((error as NodeJS.ErrnoException).code !== 'EEXIST') {
-          await unlink(lockPath).catch(() => undefined);
           throw error;
         }
       }
