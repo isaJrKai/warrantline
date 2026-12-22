@@ -1,6 +1,12 @@
 import { PATHS, COGNITIVE_CHANNELS, blobRead, hashMcpToken, json, listPrivate, methodNotAllowed, readBody, verifyCognitiveEventLog, verifyRecord } from "./_lib/intelligence.js";
 
-const SUPPORTED_PROTOCOLS = ["2025-11-25", "2025-03-26"];
+const MODERN_PROTOCOL = "2026-07-28";
+const LEGACY_PROTOCOLS = ["2025-11-25", "2025-06-18", "2025-03-26"];
+export const SUPPORTED_PROTOCOLS = [MODERN_PROTOCOL, ...LEGACY_PROTOCOLS];
+const SERVER_INFO = { name: "warrantline-workspace", version: "0.2.0" };
+const META_PROTOCOL_VERSION = "io.modelcontextprotocol/protocolVersion";
+const META_CLIENT_CAPABILITIES = "io.modelcontextprotocol/clientCapabilities";
+const META_SERVER_INFO = "io.modelcontextprotocol/serverInfo";
 const tokenPath = (hash) => PATHS.MCP_CLIENT_PREFIX + hash + ".json";
 
 const TOOLS = [
@@ -11,12 +17,88 @@ const TOOLS = [
   { name: "list_accepted_memories", description: "List human-accepted, integrity-verified hosted workspace memories. Model suggestions are excluded until accepted by an operator.", inputSchema: { type: "object", properties: { limit: { type: "integer", minimum: 1, maximum: 50 } }, additionalProperties: false } }
 ];
 
-function rpcError(id, code, message) {
-  return { jsonrpc: "2.0", id: id ?? null, error: { code, message } };
+function rpcError(id, code, message, data) {
+  const error = { code, message };
+  if (data !== undefined) error.data = data;
+  return { jsonrpc: "2.0", id: id ?? null, error };
 }
 
 function textResult(value) {
   return { content: [{ type: "text", text: JSON.stringify(value, null, 2) }] };
+}
+
+function isRecord(value) {
+  return value !== null && typeof value === "object" && !Array.isArray(value);
+}
+
+function protocolFailure(id, status, code, message, data) {
+  return { ok: false, status, response: rpcError(id, code, message, data) };
+}
+
+/** Validate modern stateless metadata and the legacy initialize-based versions. */
+export function inspectMcpRequestProtocol(req, message) {
+  const id = message?.id ?? null;
+  const params = isRecord(message?.params) ? message.params : {};
+  const meta = isRecord(params._meta) ? params._meta : {};
+  const headerVersion = typeof req?.headers?.["mcp-protocol-version"] === "string"
+    ? req.headers["mcp-protocol-version"]
+    : undefined;
+  const bodyVersion = meta[META_PROTOCOL_VERSION];
+
+  if (headerVersion === MODERN_PROTOCOL || bodyVersion === MODERN_PROTOCOL) {
+    if (headerVersion !== MODERN_PROTOCOL || bodyVersion !== MODERN_PROTOCOL) {
+      return protocolFailure(id, 400, -32020, "MCP-Protocol-Version must match _meta.io.modelcontextprotocol/protocolVersion.");
+    }
+    if (!isRecord(meta[META_CLIENT_CAPABILITIES])) {
+      return protocolFailure(id, 400, -32602, "Modern MCP requests require _meta.io.modelcontextprotocol/clientCapabilities.");
+    }
+    if (req.headers["mcp-method"] !== message.method) {
+      return protocolFailure(id, 400, -32020, "Mcp-Method must match the JSON-RPC method.");
+    }
+    if (message.method === "tools/call") {
+      const bodyName = params.name;
+      if (typeof bodyName !== "string" || req.headers["mcp-name"] !== bodyName) {
+        return protocolFailure(id, 400, -32020, "Mcp-Name must match params.name for tools/call.");
+      }
+    }
+    if (message.method === "initialize" || message.method === "ping") {
+      return protocolFailure(id, 404, -32601, "Method not found.");
+    }
+    return { ok: true, modern: true, protocolVersion: MODERN_PROTOCOL };
+  }
+
+  if (headerVersion && !LEGACY_PROTOCOLS.includes(headerVersion)) {
+    return protocolFailure(id, 400, -32022, "Unsupported MCP protocol version.", { supportedVersions: SUPPORTED_PROTOCOLS });
+  }
+  if (bodyVersion !== undefined && !LEGACY_PROTOCOLS.includes(bodyVersion)) {
+    return protocolFailure(id, 400, -32022, "Unsupported MCP protocol version.", { supportedVersions: SUPPORTED_PROTOCOLS });
+  }
+
+  if (message.method === "initialize") {
+    const requested = params.protocolVersion;
+    if (!LEGACY_PROTOCOLS.includes(requested)) {
+      return protocolFailure(id, 400, -32022, "Unsupported legacy MCP protocol version.", { supportedVersions: LEGACY_PROTOCOLS });
+    }
+    if (headerVersion && headerVersion !== requested) {
+      return protocolFailure(id, 400, -32020, "MCP-Protocol-Version must match initialize.params.protocolVersion.");
+    }
+    return { ok: true, modern: false, protocolVersion: requested };
+  }
+
+  // Only 2025-03-26 predates the protocol-version header. Headerless requests
+  // are accepted as that revision for backwards compatibility.
+  if (headerVersion === undefined) {
+    return { ok: true, modern: false, protocolVersion: "2025-03-26" };
+  }
+  return { ok: true, modern: false, protocolVersion: headerVersion };
+}
+
+function modernResult(value) {
+  return {
+    resultType: "complete",
+    ...value,
+    _meta: { [META_SERVER_INFO]: SERVER_INFO }
+  };
 }
 
 async function authenticate(req) {
@@ -168,26 +250,43 @@ export default async function handler(req, res) {
     return json(res, 400, rpcError(null, -32600, "MCP requests require a string or numeric id."));
   }
 
-  const requestedProtocol = req.headers["mcp-protocol-version"];
-  if (message.method !== "initialize" && requestedProtocol !== "2025-11-25" && requestedProtocol !== "2025-03-26") {
-    return json(res, 400, rpcError(id, -32600, "MCP-Protocol-Version must be 2025-11-25 or 2025-03-26."));
+  const protocol = inspectMcpRequestProtocol(req, message);
+  if (!protocol.ok) return json(res, protocol.status, protocol.response);
+
+  // The 2026 protocol has no client-to-server notification methods in core.
+  // This endpoint accepts transport-level notifications without a response body.
+  if (id === undefined && message.method.startsWith("notifications/")) {
+    res.status(202);
+    res.setHeader("cache-control", "no-store");
+    return res.end();
+  }
+  if (id === undefined || (typeof id !== "string" && (typeof id !== "number" || !Number.isSafeInteger(id)))) {
+    return json(res, 400, rpcError(null, -32600, "MCP requests require a string or integer id."));
   }
 
   try {
     let result;
-    if (message.method === "initialize") {
-      const requested = message.params?.protocolVersion;
-      const protocolVersion = SUPPORTED_PROTOCOLS.includes(requested) ? requested : "2025-11-25";
-      result = {
-        protocolVersion,
+    if (protocol.modern && message.method === "server/discover") {
+      result = modernResult({
+        supportedVersions: SUPPORTED_PROTOCOLS,
         capabilities: { tools: { listChanged: false } },
-        serverInfo: { name: "warrantline-workspace", version: "0.2.0" },
+        instructions: "Read-only hosted workspace view. Model contributions are untrusted proposals. No tool can execute repository changes, accept work, alter governance or grant authority. Local Warrantline remains authoritative.",
+        ttlMs: 0,
+        cacheScope: "private"
+      });
+    } else if (message.method === "initialize" && !protocol.modern) {
+      result = {
+        protocolVersion: protocol.protocolVersion,
+        capabilities: { tools: { listChanged: false } },
+        serverInfo: SERVER_INFO,
         instructions: "Read-only hosted workspace view. Model contributions are untrusted proposals. No tool can execute repository changes, accept work, alter governance or grant authority. Local Warrantline remains authoritative."
       };
-    } else if (message.method === "ping") {
+    } else if (message.method === "ping" && !protocol.modern) {
       result = {};
     } else if (message.method === "tools/list") {
-      result = { tools: TOOLS };
+      result = protocol.modern
+        ? modernResult({ tools: TOOLS, ttlMs: 0, cacheScope: "private" })
+        : { tools: TOOLS };
     } else if (message.method === "tools/call") {
       const name = message.params?.name;
       const args = message.params?.arguments || {};
@@ -197,14 +296,18 @@ export default async function handler(req, res) {
         try { result = textResult(await callTool(name, args)); }
         catch (error) { result = { content: [{ type: "text", text: (error?.message || "Tool call failed.").slice(0, 300) }], isError: true }; }
       }
+      if (protocol.modern) result = modernResult(result);
     } else {
-      return json(res, 200, rpcError(id, -32601, "Method not found."));
+      return json(res, protocol.modern ? 404 : 200, rpcError(id, -32601, "Method not found."));
     }
     res.setHeader("content-type", "application/json; charset=utf-8");
     res.setHeader("cache-control", "no-store, max-age=0");
-    res.setHeader("mcp-protocol-version", message.method === "initialize" ? result.protocolVersion : (requestedProtocol || "2025-11-25"));
+    if (req.headers["mcp-protocol-version"] !== undefined) {
+      res.setHeader("mcp-protocol-version", protocol.protocolVersion);
+    }
     return res.status(200).json({ jsonrpc: "2.0", id, result });
-  } catch {
+  }
+catch {
     return json(res, 500, rpcError(id, -32603, "Warrantline MCP could not complete this read-only request."));
   }
 }
