@@ -7,6 +7,7 @@ import {
   decryptSecret,
   encryptSecret,
   getProvider,
+  getProviderRecord,
   json,
   listPrivate,
   methodNotAllowed,
@@ -14,6 +15,8 @@ import {
   readBody,
   requireSameOrigin,
   requireSession,
+  signRecord,
+  verifyRecord,
   validateProviderInput
 } from "./_lib/intelligence.js";
 
@@ -27,7 +30,7 @@ async function readProviderSummaries() {
     if (!item.pathname.endsWith(".json")) continue;
     try {
       const record = await blobRead(item.pathname);
-      if (record && record.status === "active") records.push(providerSummary(record));
+      if (record && record.status === "active" && verifyRecord(record)) records.push(providerSummary(record));
     } catch {
       // A corrupt record is omitted from the UI; it is not silently repaired.
     }
@@ -39,7 +42,7 @@ async function readChannelAssignments() {
   const result = {};
   for (const channel of COGNITIVE_CHANNELS) {
     const record = await blobRead(channelPath(channel.id));
-    if (record && record.status === "active") result[channel.id] = record;
+    if (record && record.status === "active" && verifyRecord(record)) result[channel.id] = record;
   }
   return result;
 }
@@ -74,7 +77,7 @@ export default async function handler(req, res) {
       const apiKey = suppliedKey || existing.apiKey;
       const id = existingId || (normalized.providerType + "-" + randomUUID());
       if (!/^[a-z0-9][a-z0-9_-]{7,80}$/.test(id)) throw new Error("Invalid provider identifier.");
-      const record = {
+      const record = signRecord({
         schemaVersion: 1,
         id,
         providerType: normalized.providerType,
@@ -86,22 +89,25 @@ export default async function handler(req, res) {
         status: "active",
         createdAt: existing?.createdAt || new Date().toISOString(),
         updatedAt: new Date().toISOString()
-      };
+      });
       await blobWrite(providerPath(id), record, true);
       return json(res, 200, { provider: providerSummary(record) });
     }
 
     if (body.action === "disconnect-provider") {
-      const provider = await getProvider(String(body.providerId || ""));
-      provider.status = "disconnected";
-      provider.encryptedApiKey = "";
-      provider.keyHint = "";
-      provider.updatedAt = new Date().toISOString();
-      await blobWrite(providerPath(provider.id), provider, true);
+      const provider = await getProviderRecord(String(body.providerId || ""));
+      const disconnected = signRecord({
+        ...provider,
+        status: "disconnected",
+        encryptedApiKey: "",
+        keyHint: "",
+        updatedAt: new Date().toISOString()
+      });
+      await blobWrite(providerPath(provider.id), disconnected, true);
       for (const channel of COGNITIVE_CHANNELS) {
         const assignment = await blobRead(channelPath(channel.id));
         if (assignment?.providerId === provider.id) {
-          await blobWrite(channelPath(channel.id), { schemaVersion: 1, channelId: channel.id, status: "disconnected", updatedAt: new Date().toISOString() }, true);
+          await blobWrite(channelPath(channel.id), signRecord({ schemaVersion: 1, channelId: channel.id, status: "disconnected", updatedAt: new Date().toISOString() }), true);
         }
       }
       return json(res, 200, { disconnected: true, providerId: provider.id });
@@ -115,21 +121,21 @@ export default async function handler(req, res) {
       const model = String(body.model || "").trim().slice(0, 200);
       if (!providerId || !model) throw new Error("Choose a provider connection and model.");
       await getProvider(providerId);
-      await blobWrite(channelPath(channelId), {
+      await blobWrite(channelPath(channelId), signRecord({
         schemaVersion: 1,
         channelId,
         providerId,
         model,
         status: "active",
         updatedAt: new Date().toISOString()
-      }, true);
+      }), true);
       return json(res, 200, { assigned: true, channelId, providerId, model });
     }
 
     if (body.action === "clear-channel") {
       const channelId = String(body.channelId || "");
       if (!COGNITIVE_CHANNELS.some((item) => item.id === channelId)) throw new Error("Unknown cognitive channel.");
-      await blobWrite(channelPath(channelId), { schemaVersion: 1, channelId, status: "disconnected", updatedAt: new Date().toISOString() }, true);
+      await blobWrite(channelPath(channelId), signRecord({ schemaVersion: 1, channelId, status: "disconnected", updatedAt: new Date().toISOString() }), true);
       return json(res, 200, { assigned: false, channelId });
     }
 
