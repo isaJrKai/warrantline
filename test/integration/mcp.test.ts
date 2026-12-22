@@ -89,7 +89,7 @@ async function approvedClientInitialize(repoDir: string): Promise<object> {
       `const result = spawnSync(process.execPath, [${JSON.stringify(tsxEntrypoint)}, ${JSON.stringify(sourceCli)}, ...process.argv.slice(2)], { stdio: 'inherit', env: process.env });`,
       'process.exit(result.status ?? 1);',
       '',
-    ].join('\\n');
+    ].join(String.fromCharCode(10));
     await writeFile(bridgeEntrypoint, bridge, { encoding: 'utf8', mode: 0o600 });
     cliEntrypoint = bridgeEntrypoint;
   }
