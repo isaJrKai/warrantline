@@ -109,7 +109,7 @@ export default async function handler(req, res) {
       await blobWrite(providerPath(provider.id), disconnected, true);
       for (const channel of COGNITIVE_CHANNELS) {
         const assignment = await blobRead(channelPath(channel.id));
-        if (assignment?.providerId === provider.id) {
+        if (assignment?.providerId === provider.id && verifyRecord(assignment)) {
           await blobWrite(channelPath(channel.id), signRecord({ schemaVersion: 1, channelId: channel.id, status: "disconnected", updatedAt: new Date().toISOString() }), true);
         }
       }
