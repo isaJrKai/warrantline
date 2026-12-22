@@ -142,6 +142,9 @@ export default async function handler(req, res) {
     const completion = await upstream.json();
     const raw = completion?.choices?.[0]?.message?.content;
     const result = parseModelJson(Array.isArray(raw) ? raw.map((part) => part?.text || "").join("\n") : raw);
+    if (containsLikelySecret(JSON.stringify(result))) {
+      throw new Error("The model response appears to contain a credential or private key and was not stored.");
+    }
     const id = randomUUID();
     const responseFingerprint = createHash("sha256").update(JSON.stringify(result)).digest("hex");
     const cognitiveEvents = buildCognitiveEventLog({
