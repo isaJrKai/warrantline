@@ -186,7 +186,7 @@ export interface McpClientIdentity {
 }
 
 export type ConnectionStatus = 'APPROVED' | 'EXPIRED' | 'REVOKED' | 'UNVERIFIED' | 'ENROLLED' | 'SUSPICIOUS';
-const OBSERVATION_FILE = '.baton/mcp-observations.json';
+const OBSERVATION_FILE = '.baton/cache/mcp-observations.json';
 const MAX_UNVERIFIED_OBSERVATIONS = 64;
 const MAX_OBSERVATION_STORE_BYTES = 64 * 1024;
 const OBSERVATION_TTL_MS = 60 * 60 * 1000;
@@ -255,7 +255,7 @@ async function readMcpObservationsUnlocked(repoRoot: string, nowMs = Date.now())
   try {
     parsed = JSON.parse(raw);
   } catch {
-    throw new Error('MCP observation cache is malformed; repair or remove .baton/mcp-observations.json');
+    throw new Error('MCP observation cache is malformed; repair or remove .baton/cache/mcp-observations.json');
   }
   if (!isObjectRecord(parsed) || parsed.version !== 1 || !Array.isArray(parsed.observations)
     || parsed.observations.length > MAX_UNVERIFIED_OBSERVATIONS
