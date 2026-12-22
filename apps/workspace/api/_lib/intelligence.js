@@ -210,12 +210,19 @@ export async function listPrivate(prefix, limit = 100) {
   return Array.isArray(result.blobs) ? result.blobs : [];
 }
 
-export async function getProvider(providerId) {
+export async function getProviderRecord(providerId) {
   if (typeof providerId !== "string" || !/^[a-z0-9][a-z0-9_-]{7,80}$/.test(providerId)) {
     throw new Error("Invalid provider identifier.");
   }
   const record = await blobRead(PROVIDER_PREFIX + providerId + ".json");
-  if (!record || record.status !== "active") throw new Error("Provider connection was not found or is disconnected.");
+  if (!record || record.status !== "active" || !verifyRecord(record)) {
+    throw new Error("Provider connection was not found, disconnected or failed its integrity check.");
+  }
+  return record;
+}
+
+export async function getProvider(providerId) {
+  const record = await getProviderRecord(providerId);
   return { ...record, apiKey: decryptSecret(record.encryptedApiKey) };
 }
 
