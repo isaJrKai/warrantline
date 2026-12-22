@@ -266,3 +266,17 @@
 .auth-error{margin:12px 0 0;padding:10px;border:1px solid #ead7d4;border-radius:7px;background:#fbf5f4;color:#995b56;font-size:10px;line-height:1.55}
 @media(max-width:900px){.intelligence-grid{grid-template-columns:1fr}.channel-row{grid-template-columns:1fr}.channel-fields{grid-template-columns:110px minmax(0,1fr)}}
 @media(max-width:580px){.provider-form-surface,.provider-list-surface,.channel-assignments-surface,.contribution-studio,.contribution-result,.contribution-history{padding:16px}.channel-fields{grid-template-columns:1fr}.channel-fields .secondary-button{grid-column:auto}.contribution-result-heading{flex-direction:column}.memory-proposal{flex-direction:column}.history-row{align-items:flex-start;flex-direction:column;gap:5px}.workspace-auth-card{padding:23px}}
+
+
+.cognitive-audit-trail{display:grid;gap:0;margin-top:17px;padding:13px;border:1px solid #e1e7ee;border-radius:8px;background:#fafbfd}
+.audit-heading{display:flex;align-items:center;justify-content:space-between;gap:10px;padding-bottom:10px;border-bottom:1px solid #e7ecf2}
+.audit-heading strong{color:#40536b;font-size:10px}
+.audit-heading span{color:#8491a1;font-size:9px}
+.audit-event{display:grid;grid-template-columns:24px minmax(0,1fr) 82px;gap:9px;align-items:start;padding:10px 0;border-bottom:1px solid #edf0f4}
+.audit-event:last-child{border-bottom:0}
+.audit-event-sequence{display:grid;place-items:center;width:22px;height:22px;border:1px solid #dce4ed;border-radius:6px;background:#fff;color:#6d8096;font-size:9px;font-variant-numeric:tabular-nums}
+.audit-event-copy strong{color:#445870;font-size:9px;text-transform:capitalize}
+.audit-event-copy p{margin:3px 0 0;color:#6d7e92;font-size:9px;line-height:1.55}
+.audit-event-copy small{display:block;margin-top:4px;color:#8a97a5;font-size:8px;overflow-wrap:anywhere}
+.audit-event code{padding:4px 5px;border-radius:4px;background:#f0f3f6;color:#8a97a5;font-size:8px;text-align:center;overflow-wrap:anywhere}
+@media(max-width:580px){.cognitive-audit-trail{padding:10px}.audit-event{grid-template-columns:22px minmax(0,1fr)}.audit-event code{grid-column:2;text-align:left;width:max-content}}
