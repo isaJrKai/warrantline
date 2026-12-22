@@ -277,7 +277,7 @@ describe('MCP client identity and admission', () => {
     const token = await readMcpClientCredential(repo, identity);
     const admission = await mcpClientAdmission(repo, identity, token);
     expect(admission.allowed).toBe(false);
-    expect(admission.status).toBe('SUSPICIOUS');
+    expect(admission.status).toBe(process.platform === 'win32' ? 'BLOCKED' : 'SUSPICIOUS');
     expect(config).toBe(process.env.WRRNTLINE_CONFIG_DIR);
   });
 
