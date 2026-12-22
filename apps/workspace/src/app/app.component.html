@@ -167,7 +167,7 @@
                 </div>
                 <div class="draft-actions">
                   <button class="text-button" type="button" (click)="clearDraft()">Discard draft</button>
-                  <button class="secondary-button" type="button" (click)="openConnectDialog()">Connect an AI model</button>
+                  <button class="secondary-button" type="button" (click)="navigate('connections')">Connect an AI model</button>
                 </div>
               </div>
             }
@@ -186,7 +186,7 @@
                 </div>
               </div>
               <p>Connect NVIDIA NIM first, then assign a model to research, planning, implementation or review.</p>
-              <button class="secondary-button full-width" type="button" (click)="openConnectDialog()">Manage AI connections</button>
+              <button class="secondary-button full-width" type="button" (click)="navigate('connections')">Manage AI connections</button>
               <div class="connection-footnote">
                 <span class="status-indicator status-muted"></span>
                 {{ providers().length }} provider connections available
