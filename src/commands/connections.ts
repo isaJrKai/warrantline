@@ -66,9 +66,13 @@ async function createMcpClientLauncher(repoRoot: string, connectionId: string, c
     : path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../cli.js');
   let cliPath: string;
   try {
+    // Inspect the supplied path before resolving it; lstat(realpath(path)) only
+    // sees the target and would silently accept a symlinked launcher entrypoint.
+    const candidateInfo = await lstat(candidate);
+    if (!candidateInfo.isFile() || candidateInfo.isSymbolicLink()) return undefined;
     cliPath = await realpath(candidate);
-    const info = await lstat(cliPath);
-    if (!info.isFile() || info.isSymbolicLink()) return undefined;
+    const resolvedInfo = await stat(cliPath);
+    if (!resolvedInfo.isFile()) return undefined;
   } catch {
     return undefined;
   }
