@@ -55,7 +55,8 @@ Provider endpoints must use public HTTPS hostnames on the standard port. Local, 
 The production project needs:
 
 - `WARRANTLINE_CONSOLE_TOKEN` — existing private operator token.
-- `WARRANTLINE_CONNECTIONS_ENCRYPTION_KEY` — independent secret of at least 40 characters, used for AES-256-GCM credential encryption.
+- `WARRANTLINE_CONNECTIONS_ENCRYPTION_KEY` — independent secret of at least 40 characters, used for AES-256-GCM provider credential encryption.
+- `WARRANTLINE_COGNITION_SIGNING_KEY` — independent secret of at least 40 characters, used to sign hosted contribution and accepted-memory records. It is separate from the operator session key and provider encryption key.
 - A private Vercel Blob store connected to project `warrantline-lab` (this project uses the `warrantline-private-cognitive` store).
 
 Never put provider API keys, operator tokens or the encryption key in frontend environment variables, HTML, logs or committed source. Provider credentials should be entered only after signing in to the private workspace.
@@ -85,7 +86,7 @@ The developer view remains separate. It offers six fixed checks against Warrantl
 - Hosted workspace memories and contributions are stored separately from the local repository's hash-chained cognition stream. An explicit, auditable synchronization/import mechanism is a future integration.
 - The hosted workspace currently uses the existing shared operator token rather than multi-user accounts or role-based access control.
 - Custom compatible endpoints are validated as public HTTPS origins, but the operator must still choose a trusted endpoint and model.
-- Provider credentials encrypted under one `WARRANTLINE_CONNECTIONS_ENCRYPTION_KEY` cannot be decrypted after that key is lost or rotated. Back up the key securely before changing it; re-enter provider keys after a deliberate rotation.
+- Provider credentials encrypted under one `WARRANTLINE_CONNECTIONS_ENCRYPTION_KEY` cannot be decrypted after that key is lost or rotated. Back up the key securely before changing it; re-enter provider keys after a deliberate rotation. Hosted contribution and memory signatures also rely on `WARRANTLINE_COGNITION_SIGNING_KEY`; preserve it so existing records remain verifiable.
 - Private Blob is persistent storage, not a backup system. Configure a backup policy before treating it as the only durable copy of critical records.
 
 The local CLI, governance ledger, signed lineage, Womb contracts and independent verification remain the authoritative Warrantline product.
