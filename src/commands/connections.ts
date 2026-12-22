@@ -5,6 +5,7 @@ import { randomBytes, timingSafeEqual } from 'node:crypto';
 import { chmod, lstat, mkdir, readFile, realpath, rename, rm, stat, writeFile } from 'node:fs/promises';
 import os from 'node:os';
 import path from 'node:path';
+import { fileURLToPath } from 'node:url';
 import { appendLedger, findLedgerChainBreak, nextEventId, readLedger } from '../services/ledger.js';
 import { withLock } from '../io/lock.js';
 import { hasActiveLedgerKey, verifyLedgerSignatures } from '../io/ledger-signing.js';
@@ -46,6 +47,65 @@ function mcpCredentialPath(repoRoot: string, connectionId: string): string {
   return path.join(mcpCredentialDirectory(), scope + '.token');
 }
 
+function mcpLauncherPath(repoRoot: string, connectionId: string): string {
+  return mcpCredentialPath(repoRoot, connectionId).replace(/\\.token$/, '.sh');
+}
+
+function shellQuote(value: string): string {
+  return "'" + value.replace(/'/g, "'\\''") + "'";
+}
+
+async function createMcpClientLauncher(repoRoot: string, connectionId: string): Promise<string | undefined> {
+  if (process.platform !== 'linux' && process.platform !== 'darwin') return undefined;
+
+  // connections.ts is compiled to dist/commands/connections.js; the paired
+  // installed CLI entry point is dist/cli.js. Source/test imports intentionally
+  // have no launcher because they are not an installed MCP server executable.
+  const candidate = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../cli.js');
+  let cliPath: string;
+  try {
+    cliPath = await realpath(candidate);
+    const info = await lstat(cliPath);
+    if (!info.isFile() || info.isSymbolicLink()) return undefined;
+  } catch {
+    return undefined;
+  }
+
+  const directory = mcpCredentialDirectory();
+  const tokenPath = mcpCredentialPath(repoRoot, connectionId);
+  const target = mcpLauncherPath(repoRoot, connectionId);
+  await assertCredentialStoreOutsideRepo(repoRoot, directory);
+  const script = [
+    '#!/bin/sh',
+    'set -eu',
+    'umask 077',
+    `TOKEN_FILE=${shellQuote(tokenPath)}`,
+    `NODE_BIN=${shellQuote(process.execPath)}`,
+    `CLI_ENTRY=${shellQuote(cliPath)}`,
+    'if [ ! -f "$TOKEN_FILE" ]; then',
+    '  echo "Warrantline MCP credential is unavailable; re-enroll this client." >&2',
+    '  exit 1',
+    'fi',
+    'if ! IFS= read -r WRRNTLINE_MCP_TOKEN < "$TOKEN_FILE"; then',
+    '  echo "Warrantline MCP credential could not be read." >&2',
+    '  exit 1',
+    'fi',
+    'export WRRNTLINE_MCP_TOKEN',
+    'exec "$NODE_BIN" "$CLI_ENTRY" mcp',
+    '',
+  ].join('\\n');
+
+  const temporary = target + '.' + process.pid + '.' + randomBytes(6).toString('hex') + '.tmp';
+  try {
+    await writeFile(temporary, script, { encoding: 'utf8', mode: 0o700, flag: 'wx' });
+    await chmod(temporary, 0o700);
+    await rename(temporary, target);
+  } finally {
+    await rm(temporary, { force: true }).catch(() => undefined);
+  }
+  return target;
+}
+
 async function saveMcpClientCredential(repoRoot: string, connectionId: string, token: string): Promise<void> {
   if (!/^[A-Za-z0-9_-]{43}$/.test(token)) throw new Error('refusing to store a malformed MCP credential');
   const directory = mcpCredentialDirectory();
@@ -64,7 +124,7 @@ async function saveMcpClientCredential(repoRoot: string, connectionId: string, t
   const target = mcpCredentialPath(repoRoot, connectionId);
   const temporary = target + '.' + process.pid + '.' + randomBytes(6).toString('hex') + '.tmp';
   try {
-    await writeFile(temporary, token, { encoding: 'utf8', mode: 0o600, flag: 'wx' });
+    await writeFile(temporary, token + '\\n', { encoding: 'utf8', mode: 0o600, flag: 'wx' });
     if (process.platform !== 'win32') await chmod(temporary, 0o600);
     await rename(temporary, target);
   } finally {
@@ -607,7 +667,7 @@ async function mcpClientAdmissionUnlocked(
   if (!row || row.fingerprint !== identity.fingerprint) {
     return { allowed: false, status: 'UNVERIFIED', reason: 'connection identity is not registered' };
   }
-  if (!bearerToken) return { allowed: false, status: row.status, reason: 'no owner-only local credential is stored for this connection' };
+  if (!bearerToken) return { allowed: false, status: row.status, reason: 'no launcher-bound client credential was supplied' };
   if (!/^[A-Za-z0-9_-]{43}$/.test(bearerToken)) {
     return { allowed: false, status: 'BLOCKED', reason: 'connection credential has invalid format' };
   }
@@ -653,7 +713,7 @@ export async function enrollMcpClient(
   repoRoot: string,
   connectionId: string,
   reason: string,
-): Promise<{ credentialFingerprint: string }> {
+): Promise<{ credentialFingerprint: string; launcherPath?: string }> {
   if (!await hasActiveLedgerKey()) throw new Error('a trusted Ed25519 ledger key is required; run: wrrntline ledger keygen');
   if (reason.trim().length < 8 || reason.length > 500) throw new Error('reason must be 8..500 characters');
   return withLock(repoRoot, async () => {
@@ -678,10 +738,12 @@ export async function enrollMcpClient(
       && event.connection_id === row.connectionId
       && event.fingerprint === row.fingerprint,
     );
+    let launcherPath: string | undefined;
     try {
       // Persist the secret first in a private per-user file; if the signed ledger
       // write fails, remove it. No plaintext credential is returned to callers.
       await saveMcpClientCredential(repoRoot, row.connectionId, token);
+      launcherPath = await createMcpClientLauncher(repoRoot, row.connectionId);
       if (!hasSignedObservation) {
         await appendConnectionEventUnlocked(repoRoot, {
           type: 'connection_seen',
