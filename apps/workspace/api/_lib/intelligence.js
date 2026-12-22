@@ -129,6 +129,24 @@ export function requireSameOrigin(req) {
   }
 }
 
+const SENSITIVE_INPUT_PATTERNS = [
+  /-----BEGIN (?:RSA |EC |OPENSSH |DSA )?PRIVATE KEY-----/i,
+  /\bsk-[A-Za-z0-9_-]{20,}\b/,
+  /\bnvapi-[A-Za-z0-9_-]{20,}\b/i,
+  /\bhf_[A-Za-z0-9]{20,}\b/,
+  /\b(?:ghp|github_pat)_[A-Za-z0-9_]{20,}\b/,
+  /\beyJ[A-Za-z0-9_-]{10,}\.[A-Za-z0-9_-]{10,}\.[A-Za-z0-9_-]{10,}\b/,
+  /\bAKIA[0-9A-Z]{16}\b/,
+  /\bBearer\s+[A-Za-z0-9._~+/=-]{20,}/i,
+  /\b(?:postgres(?:ql)?|mysql|mongodb(?:\+srv)?):\/\/[^:\s]+:[^@\s]+@/i,
+  /\b(?:api[_-]?key|password|passwd|client[_-]?secret)\s*[:=]\s*["']?[A-Za-z0-9_./+=-]{12,}/i
+];
+
+export function containsLikelySecret(value) {
+  if (typeof value !== "string") return false;
+  return SENSITIVE_INPUT_PATTERNS.some((pattern) => pattern.test(value));
+}
+
 export function readBody(req, maxBytes = 32 * 1024) {
   let body = req.body;
   if (typeof body === "string") {
