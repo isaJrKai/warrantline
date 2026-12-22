@@ -78,7 +78,7 @@ describe('ledger-backed AI lineage', () => {
       }],
     } satisfies LedgerEvent;
     const history = [registered, active, rootManifest, childRegistered, childActive, childManifest];
-    const [child] = replayLineageRegistrations(history);
+    const child = replayLineageRegistrations(history).find(record => record.agentId === childManifest.agent_id);
     expect(child?.parents).toEqual([{
       agentId: rootManifest.agent_id,
       childId: 'CH-0001',
