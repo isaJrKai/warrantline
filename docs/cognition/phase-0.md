@@ -42,7 +42,7 @@ Correct a memory without erasing its history:
 wrrntline cognition correct <memory-id> "The corrected result is ..." --details "Why the earlier record changed"
 ```
 
-The default agent identity is `warrantline_mother`. Use `--agent <id>` when recording or recalling memory for another registered runtime identity. This Phase 0 identifier is a namespace, not authenticated runtime admission.
+The default agent identity is `warrantline_mother`. Use `--agent <id>` to scope records to another logical agent namespace. This Phase 0 identifier is not proof of registration or authenticated runtime admission.
 
 ## Storage and integrity
 
