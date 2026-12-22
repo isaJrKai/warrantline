@@ -66,7 +66,7 @@ export default async function handler(req, res) {
       });
       await blobWrite(tokenPath(tokenHash), record, false);
       return json(res, 201, {
-        client: { id: record.id, label: record.label, scopes: record.scopes, status: record.status, createdAt: record.createdAt, expiresAt: record.expiresAt },
+        client: { id: record.id, label: record.label, scopes: record.scopes, status: record.status, createdAt: record.createdAt, expiresAt: record.expiresAt, revokedAt: null },
         token,
         warning: "Copy this token now. It is shown only once and grants read-only workspace MCP access for 90 days."
       });
