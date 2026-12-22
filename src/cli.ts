@@ -53,18 +53,6 @@ import {
   trustLineageAuthorityPublicKeyFile,
   verifyLineageBundle,
 } from './lineage/manifest.js';
-import { appendLedger, nextEventId } from './services/ledger.js';
-import { replayLineageRegistrations } from './core/lineage.js';
-import {
-  digestArtifact,
-  digestLineageManifest,
-  exportLineageAuthorityPublicKey,
-  generateLineageAuthorityKey,
-  getTrustedLineagePublicKeys,
-  signWithLineageAuthority,
-  trustLineageAuthorityPublicKeyFile,
-  verifyLineageBundle,
-} from './lineage/manifest.js';
 import type { TargetTool } from './harness/types.js';
 
 const program = new Command();
