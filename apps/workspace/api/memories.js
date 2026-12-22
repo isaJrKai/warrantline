@@ -24,13 +24,47 @@ export default async function handler(req, res) {
   try {
     const body = readBody(req, 4096);
     const summary = typeof body.summary === "string" ? body.summary.trim().slice(0, 1200) : "";
+    const sourceContributionId = typeof body.sourceContributionId === "string" ? body.sourceContributionId.slice(0, 80) : "";
     if (summary.length < 8) throw new Error("Memory proposal must contain at least 8 characters.");
+    if (!/^[0-9a-f-]{36}$/i.test(sourceContributionId)) {
+      throw new Error("Memory acceptance must reference an existing contribution.");
+    }
+
+    const contributionFiles = await listPrivate(PATHS.CONTRIBUTION_PREFIX, 100);
+    let sourceContribution = null;
+    for (const item of contributionFiles) {
+      if (!item.pathname.endsWith(sourceContributionId + ".json")) continue;
+      const candidate = await blobRead(item.pathname);
+      if (verifyRecord(candidate) && candidate.id === sourceContributionId) {
+        sourceContribution = candidate;
+        break;
+      }
+    }
+    if (!sourceContribution || sourceContribution.kind !== "model_contribution") {
+      throw new Error("The source model contribution was not found or its integrity check failed.");
+    }
+    const suggestions = sourceContribution.result?.suggestedMemories;
+    if (!Array.isArray(suggestions) || !suggestions.includes(summary)) {
+      throw new Error("Only an exact memory suggestion from the referenced contribution can be accepted.");
+    }
+
+    const existingMemories = await listPrivate(PATHS.MEMORY_PREFIX, 100);
+    for (const item of existingMemories) {
+      const existing = await blobRead(item.pathname);
+      if (verifyRecord(existing) &&
+          existing.kind === "human_accepted_memory" &&
+          existing.sourceContributionId === sourceContributionId &&
+          existing.summary === summary) {
+        return json(res, 200, { memory: existing, alreadyAccepted: true });
+      }
+    }
+
     const record = signRecord({
       schemaVersion: 1,
       id: randomUUID(),
       kind: "human_accepted_memory",
       summary,
-      sourceContributionId: typeof body.sourceContributionId === "string" ? body.sourceContributionId.slice(0, 80) : "",
+      sourceContributionId,
       memoryType: ["episodic", "semantic", "procedural"].includes(body.memoryType) ? body.memoryType : "episodic",
       createdAt: new Date().toISOString()
     });
