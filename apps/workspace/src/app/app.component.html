@@ -263,6 +263,90 @@
               <h2>No evidence recorded</h2>
               <p>Only real events and verification results belong in this record. No sample activity is shown.</p>
             }
+            @case ('connections') {
+              <div class="intelligence-grid">
+                <article class="surface provider-form-surface">
+                  <div class="eyebrow">Provider connection</div>
+                  <h2>{{ editingProviderId() ? 'Update connection' : 'Connect an AI provider' }}</h2>
+                  <p class="section-intro">NVIDIA is the primary integration. The same provider contract supports OpenAI and compatible open-model endpoints.</p>
+                  <form class="provider-form" (submit)="$event.preventDefault(); saveProvider()">
+                    <label for="provider-type">Provider</label>
+                    <select id="provider-type" [value]="providerType()" (change)="setProviderType($any($event.target).value)">
+                      <option value="nvidia">NVIDIA NIM · Primary</option>
+                      <option value="openai">OpenAI</option>
+                      <option value="compatible">Other OpenAI-compatible endpoint</option>
+                    </select>
+                    <label for="provider-label">Connection name</label>
+                    <input id="provider-label" type="text" maxlength="80" [value]="providerLabel()" (input)="setProviderLabel($any($event.target).value)" placeholder="NVIDIA primary">
+                    <label for="provider-url">API base URL</label>
+                    <input id="provider-url" type="url" [value]="providerBaseUrl()" (input)="setProviderBaseUrl($any($event.target).value)" [readonly]="providerType() !== 'compatible'" placeholder="https://your-nim-host.example/v1">
+                    <p class="field-note">Use a public HTTPS endpoint. Self-hosted NIM and other compatible endpoints can be connected by their HTTPS API URL.</p>
+                    <label for="provider-api-key">API key</label>
+                    <input id="provider-api-key" type="password" autocomplete="new-password" [value]="providerApiKey()" (input)="setProviderApiKey($any($event.target).value)" placeholder="Paste provider API key">
+                    <label for="provider-default-model">Default model ID</label>
+                    <input id="provider-default-model" type="text" maxlength="200" [value]="providerDefaultModel()" (input)="setProviderDefaultModel($any($event.target).value)" placeholder="Enter the model identifier from the provider catalogue">
+                    <div class="form-actions">
+                      <button class="primary-button" type="submit" [disabled]="providerBusy()">{{ providerBusy() ? 'Saving…' : editingProviderId() ? 'Save changes' : 'Save connection' }}</button>
+                      @if (editingProviderId()) {
+                        <button class="secondary-button" type="button" (click)="newProvider()">New connection</button>
+                      }
+                    </div>
+                  </form>
+                  @if (providerFeedback()) {
+                    <p class="form-feedback" role="status">{{ providerFeedback() }}</p>
+                  }
+                  <div class="storage-note">
+                    <strong>Credential handling</strong>
+                    <p>API keys are encrypted server-side with AES-256-GCM and stored in a private Blob store. They are never returned to the browser after saving.</p>
+                  </div>
+                </article>
+
+                <article class="surface provider-list-surface">
+                  <div class="eyebrow">Connected providers</div>
+                  <h2>Available model sources</h2>
+                  @if (providers().length === 0) {
+                    <div class="intelligence-empty">
+                      <strong>No AI providers connected yet.</strong>
+                      <p>Start with NVIDIA NIM. After saving a provider, discover its available models and assign one to a cognitive channel.</p>
+                    </div>
+                  } @else {
+                    <div class="provider-list">
+                      @for (provider of providers(); track provider.id) {
+                        <article class="provider-card">
+                          <div class="provider-card-heading">
+                            <div>
+                              <span class="provider-kind">{{ provider.providerType === 'nvidia' ? 'NVIDIA · Primary' : provider.providerType === 'openai' ? 'OpenAI' : 'Compatible provider' }}</span>
+                              <h3>{{ provider.label }}</h3>
+                              <p>{{ provider.baseUrl }}</p>
+                            </div>
+                            <span class="connection-state"><span class="status-indicator status-ready"></span> Connected</span>
+                          </div>
+                          <div class="provider-card-meta">
+                            <span>Key {{ provider.keyHint }}</span>
+                            <span>Default model: {{ provider.defaultModel }}</span>
+                          </div>
+                          <div class="provider-actions">
+                            <button class="secondary-button" type="button" (click)="discoverModels(provider)">Discover models</button>
+                            <button class="text-button" type="button" (click)="editProvider(provider)">Edit</button>
+                            <button class="text-button danger-text" type="button" (click)="disconnectProvider(provider)" [disabled]="providerBusy()">Disconnect</button>
+                          </div>
+                          @if (availableModels()[provider.id]?.length) {
+                            <div class="model-catalogue">
+                              <strong>Discovered model identifiers</strong>
+                              <div class="model-chips">
+                                @for (model of availableModels()[provider.id]; track model) {
+                                  <button class="model-chip" type="button" (click)="editProvider(provider); setProviderDefaultModel(model)">{{ model }}</button>
+                                }
+                              </div>
+                            </div>
+                          }
+                        </article>
+                      }
+                    </div>
+                  }
+                </article>
+              </div>
+            }
             @case ('settings') {
               <div class="large-empty-icon" aria-hidden="true">05</div>
               <h2>Workspace settings</h2>
