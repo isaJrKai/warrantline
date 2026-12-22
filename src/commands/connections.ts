@@ -2,7 +2,7 @@
 // MCP clientInfo is peer-asserted. A separate one-time bearer credential proves
 // possession of an operator-enrolled client secret, not the model vendor's identity.
 import { randomBytes, timingSafeEqual } from 'node:crypto';
-import { chmod, lstat, mkdir, readFile, realpath, rename, rm, stat, writeFile } from 'node:fs/promises';
+import { chmod, lstat, mkdir, open, readFile, realpath, rename, rm, stat, writeFile } from 'node:fs/promises';
 import os from 'node:os';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -239,15 +239,57 @@ function isMcpObservation(value: unknown): value is McpObservation {
  * observation cache, never appended to the signed evidence ledger. Admission
  * authority continues to come exclusively from signed ledger events.
  */
+async function ensureMcpObservationDirectory(repoRoot: string, create: boolean): Promise<string | null> {
+  const root = path.resolve(repoRoot);
+  const rootReal = await realpath(root);
+  const batonDirectory = path.join(root, '.baton');
+  const cacheDirectory = path.join(batonDirectory, 'cache');
+
+  for (const directory of [batonDirectory, cacheDirectory]) {
+    try {
+      await lstat(directory);
+    } catch (error) {
+      if ((error as NodeJS.ErrnoException).code !== 'ENOENT') throw error;
+      if (!create) return null;
+      await mkdir(directory, { mode: 0o700 }).catch(async (mkdirError: unknown) => {
+        if ((mkdirError as NodeJS.ErrnoException).code !== 'EEXIST') throw mkdirError;
+      });
+    }
+    const metadata = await lstat(directory);
+    if (!metadata.isDirectory() || metadata.isSymbolicLink()) {
+      throw new Error('MCP observation cache directories must be real directories, not symlinks');
+    }
+    const resolved = await realpath(directory);
+    if (!isPathInside(rootReal, resolved)) {
+      throw new Error('MCP observation cache directories must resolve inside the repository');
+    }
+  }
+  return cacheDirectory;
+}
+
 async function readMcpObservationsUnlocked(repoRoot: string, nowMs = Date.now()): Promise<McpObservation[]> {
-  const filePath = path.join(repoRoot, OBSERVATION_FILE);
+  const cacheDirectory = await ensureMcpObservationDirectory(repoRoot, false);
+  if (!cacheDirectory) return [];
+  const filePath = path.join(cacheDirectory, 'mcp-observations.json');
   let raw: string;
   try {
-    const metadata = await stat(filePath);
-    if (metadata.size > MAX_OBSERVATION_STORE_BYTES) {
+    const before = await lstat(filePath);
+    if (!before.isFile() || before.isSymbolicLink() || before.nlink !== 1) {
+      throw new Error('MCP observation cache must be a regular, unlinked file');
+    }
+    if (before.size > MAX_OBSERVATION_STORE_BYTES) {
       throw new Error('MCP observation cache exceeds its 64 KiB safety bound');
     }
-    raw = await readFile(filePath, 'utf8');
+    const handle = await open(filePath, 'r');
+    try {
+      const opened = await handle.stat();
+      if (!opened.isFile() || opened.dev !== before.dev || opened.ino !== before.ino || opened.nlink !== 1) {
+        throw new Error('MCP observation cache changed while it was being opened');
+      }
+      raw = await handle.readFile('utf8');
+    } finally {
+      await handle.close();
+    }
   } catch (error) {
     if ((error as NodeJS.ErrnoException).code === 'ENOENT') return [];
     throw error;
@@ -276,13 +318,21 @@ async function writeMcpObservationsUnlocked(repoRoot: string, observations: McpO
   if (observations.length > MAX_UNVERIFIED_OBSERVATIONS) {
     throw new Error('MCP observation cache is full; expire or remove old unverified observations first');
   }
-  const filePath = path.join(repoRoot, OBSERVATION_FILE);
-  const directory = path.dirname(filePath);
+  const directory = await ensureMcpObservationDirectory(repoRoot, true);
+  if (!directory) throw new Error('MCP observation cache directory could not be created');
+  const filePath = path.join(directory, 'mcp-observations.json');
   const serialized = JSON.stringify({ version: 1, observations }, null, 2) + '\n';
   if (Buffer.byteLength(serialized, 'utf8') > MAX_OBSERVATION_STORE_BYTES) {
     throw new Error('MCP observation cache would exceed its 64 KiB safety bound');
   }
-  await mkdir(directory, { recursive: true });
+  try {
+    const existing = await lstat(filePath);
+    if (!existing.isFile() || existing.isSymbolicLink() || existing.nlink !== 1) {
+      throw new Error('MCP observation cache must be a regular, unlinked file');
+    }
+  } catch (error) {
+    if ((error as NodeJS.ErrnoException).code !== 'ENOENT') throw error;
+  }
   const temporaryPath = path.join(directory, `.mcp-observations-${process.pid}-${randomBytes(6).toString('hex')}.tmp`);
   try {
     await writeFile(temporaryPath, serialized, { encoding: 'utf8', mode: 0o600, flag: 'wx' });
