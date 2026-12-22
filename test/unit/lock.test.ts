@@ -130,7 +130,7 @@ describe('repository lock ownership', () => {
       createdAt: new Date(Date.now() - 60_000).toISOString(),
       nonce: 'a'.repeat(32),
     };
-    await writeFile(lockPath, JSON.stringify(owner) + '\\n');
+    await writeFile(lockPath, JSON.stringify(owner) + '\n');
 
     await expect(withLock(root, async () => 'recovered')).resolves.toBe('recovered');
     await expect(access(lockPath)).rejects.toThrow();
@@ -146,7 +146,7 @@ describe('repository lock ownership', () => {
       createdAt: new Date(Date.now() - 60_000).toISOString(),
       nonce: 'b'.repeat(32),
     };
-    await writeFile(lockPath, JSON.stringify(owner) + '\\n');
+    await writeFile(lockPath, JSON.stringify(owner) + '\n');
 
     let entered = false;
     const waiting = withLock(root, async () => { entered = true; });
