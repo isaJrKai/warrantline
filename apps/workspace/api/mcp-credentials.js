@@ -51,6 +51,13 @@ export default async function handler(req, res) {
       const body = readBody(req, 2048);
       const label = typeof body.label === "string" ? body.label.trim().slice(0, 80) : "";
       if (!label) throw new Error("Give this MCP client a name.");
+      const existingClients = await listPrivate(PATHS.MCP_CLIENT_PREFIX, 100);
+      let activeCount = 0;
+      for (const item of existingClients) {
+        const current = await blobRead(item.pathname);
+        if (verifyRecord(current) && current.status === "active" && Date.parse(current.expiresAt) > Date.now()) activeCount++;
+      }
+      if (activeCount >= 10) throw new Error("This workspace already has 10 active MCP clients. Revoke an unused client before creating another.");
       const token = "wlmcp_" + randomBytes(32).toString("base64url");
       const tokenHash = hashMcpToken(token);
       const now = new Date();
