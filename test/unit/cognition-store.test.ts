@@ -61,6 +61,20 @@ describe('cognitive event store', () => {
     })).rejects.toThrow(/hash mismatch/);
   });
 
+  it('normalizes input before hashing so replay remains valid', async () => {
+    const root = await freshRoot();
+    const event = await recordCognitiveTrace(root, {
+      kind: 'observation',
+      summary: '  A whitespace-padded observation  ',
+      sessionId: '  session-001  ',
+      tags: ['  normalized-tag  '],
+    });
+    expect(event.summary).toBe('A whitespace-padded observation');
+    expect(event.session_id).toBe('session-001');
+    expect(event.tags).toEqual(['normalized-tag']);
+    expect(await readCognitiveEvents(root)).toHaveLength(1);
+  });
+
   it('validates appended event batches before writing them', async () => {
     const root = await freshRoot();
     await expect(appendCognitiveEvents(root, [{
