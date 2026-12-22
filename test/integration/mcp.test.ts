@@ -252,7 +252,12 @@ describe('Stage 5: wrrntline mcp (stdio JSON-RPC)', () => {
     const tasks = byId.get(4);
     expect(tasks?.result?.content?.[0]?.text).toContain('No tasks found.');
     const search = byId.get(5);
-    expect(search?.result?.content?.[0]?.text).toContain('total: 0');
+    // The only ledger events in this otherwise empty repository are the three
+    // signed MCP admission records created for this test client.
+    expect(search?.result?.content?.[0]?.text).toContain('total: 3');
+    expect(search?.result?.content?.[0]?.text).toContain('connection_seen');
+    expect(search?.result?.content?.[0]?.text).toContain('connection_credential_set');
+    expect(search?.result?.content?.[0]?.text).toContain('connection_approved');
   });
 
   it.skipIf(process.platform === 'win32')('v1.3 tools: next_task, project_done, search_files, list_workers respond', async () => {
