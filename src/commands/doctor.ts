@@ -18,6 +18,7 @@ import { withLock } from '../io/lock.js';
 import type { LedgerEvent } from '../core/schemas.js';
 import { verifyLedgerSignatures } from '../io/ledger-signing.js';
 import { replayChildren } from '../core/children.js';
+import { replayLineageRegistrations } from '../core/lineage.js';
 import { replayWombContracts, checkRegisteredWombContractFiles } from '../core/womb.js';
 
 function parseFrontMatter(text: string): { frontMatter: Record<string, unknown>; body: string } | null {
@@ -156,6 +157,18 @@ export async function doctor(repoRoot: string): Promise<{ findings: DoctorFindin
       code: 'E_CHILD_LIFECYCLE',
       message: 'child registry history is invalid: ' + (err as Error).message,
       fix: 'Preserve the original ledger and reconcile the conflicting child lifecycle events; do not rewrite signed history.',
+    });
+  }
+
+  // Signed AI lineage manifests are anchored to child identities and immutable ledger history.
+  try {
+    replayLineageRegistrations(events);
+  } catch (err) {
+    findings.push({
+      level: 'error',
+      code: 'E_LINEAGE_HISTORY',
+      message: 'AI lineage history is invalid: ' + (err as Error).message,
+      fix: 'Preserve the original ledger and reconcile lineage registration/revocation events without rewriting signed history.',
     });
   }
 

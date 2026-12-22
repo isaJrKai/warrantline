@@ -318,3 +318,22 @@ Status: Stages 1–5 (Packets, Verify, Freshness, View, and Reach) are implement
 ## License
 
 MIT — see [LICENSE](LICENSE).
+
+## Signed AI artifact lineage
+
+The Mother System's `CH-xxxx` child identity is the stable ledger-governed identity. Each signed model or agent artifact gets a separate `agent_<uuid>` identity so one child can evolve through multiple artifacts without replacing its historical identity.
+
+```bash
+wrrntline child register Scratch --kind procedural-learner
+wrrntline child status CH-0001 active --reason "Nursery checks passed"
+wrrntline lineage keygen
+wrrntline lineage sign scratch-lineage-draft.json --artifact scratch-model.bin --out scratch-lineage.json
+wrrntline lineage verify scratch-lineage.json
+wrrntline lineage revoke agent_<uuid> --reason "Signing authority compromise confirmed"
+```
+
+Each signed manifest binds exact artifact bytes by SHA-256, explicit parents, delegated capabilities, a validity window, the Warrantline child ID and the exact `child_registered` ledger event. Registration and revocation are appended to the same tamper-evident ledger used by child and Womb lifecycle history. Parent artifacts must already be registered, unrevoked, active and within their grant window; a child cannot exceed any parent's capabilities or expiry.
+
+The lineage authority uses its own Ed25519 key, separate from the ledger-event key. Public keys must be trusted explicitly. Keep the private key outside the repository and never embed it in model weights or prompts.
+
+This provides signed provenance and ledger-governed revocation. It does **not** yet authenticate a running process, isolate model execution, or make a safety/alignment determination. See `docs/research/ai-lineage-protocol.md`.

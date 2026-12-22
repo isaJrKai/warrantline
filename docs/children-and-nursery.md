@@ -70,3 +70,16 @@ Those are separate capabilities. They must be built on top of child identity and
 - Learn by Doing: staged challenges, tests and local progress records — https://github.com/zoubingwu/learn-by-doing-skill
 
 These projects are references, not dependencies. No external code or runtime dependency is introduced by the registry.
+
+## Signed artifact lineage
+
+Every `CH-xxxx` identity can own one or more signed artifact identities. `wrrntline lineage sign` binds a model/artifact digest to the child ID and its exact `child_registered` event, then appends a `lineage_manifest_registered` event to the same ledger. Its `agent_<uuid>` is the artifact lineage node, not a replacement for the stable child ID.
+
+```bash
+wrrntline lineage keygen
+wrrntline lineage sign scratch-lineage-draft.json --artifact scratch-model.bin --out scratch-lineage.json
+wrrntline lineage verify scratch-lineage.json
+wrrntline lineage revoke agent_<uuid> --reason "Compromised artifact or authority"
+```
+
+Descendants must reference previously registered parent artifacts. Warrantline verifies parent digests, explicit child mappings, capability attenuation, expiry bounds and revocation. `doctor` replays the lineage ledger and fails on invalid history. This is signed provenance and lifecycle governance; it is not yet runtime admission or a sandbox.

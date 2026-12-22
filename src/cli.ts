@@ -3,6 +3,8 @@
 // v1.1.1: 14 P0 changes applied.
 
 import { Command } from 'commander';
+import { mkdir, readFile, rm, writeFile } from 'node:fs/promises';
+import path from 'node:path';
 import { WARRANTLINE_VERSION } from './version.js';
 import { init } from './commands/init.js';
 import { bnCheck } from './commands/bn.js';
@@ -33,10 +35,36 @@ import { harnessEnable, harnessInit, loadHarnessReport, harnessClean, formatBuil
 import { requireHarnessEnabled } from './harness/flag.js';
 import { formatHarnessReport } from './harness/report.js';
 import { readLedger } from './io/ledger-file.js';
+import { assertOnBaseBranch } from './io/branch-guard.js';
+import { withLock } from './io/lock.js';
 import { generateLedgerKey, trustLedgerPublicKeyFile, exportActiveLedgerPublicKey, verifyLedgerSignatures } from './io/ledger-signing.js';
 import { harnessBuild } from './harness/build.js';
 import { registerChild, listChildren, showChild, setChildStatus, recordChildCapability, formatChildren, formatChild } from './commands/children.js';
 import { checkWombContract, registerWombContract, verifyWombContract, formatWombCheck, formatWombVerification } from './commands/womb.js';
+import { appendLedger, nextEventId } from './services/ledger.js';
+import { replayLineageRegistrations } from './core/lineage.js';
+import {
+  digestArtifact,
+  digestLineageManifest,
+  exportLineageAuthorityPublicKey,
+  generateLineageAuthorityKey,
+  getTrustedLineagePublicKeys,
+  signWithLineageAuthority,
+  trustLineageAuthorityPublicKeyFile,
+  verifyLineageBundle,
+} from './lineage/manifest.js';
+import { appendLedger, nextEventId } from './services/ledger.js';
+import { replayLineageRegistrations } from './core/lineage.js';
+import {
+  digestArtifact,
+  digestLineageManifest,
+  exportLineageAuthorityPublicKey,
+  generateLineageAuthorityKey,
+  getTrustedLineagePublicKeys,
+  signWithLineageAuthority,
+  trustLineageAuthorityPublicKeyFile,
+  verifyLineageBundle,
+} from './lineage/manifest.js';
 import type { TargetTool } from './harness/types.js';
 
 const program = new Command();
@@ -1277,5 +1305,280 @@ womb
     }
   });
 
+
+
+
+// wrrntline lineage — signed artifact ancestry anchored to the Mother System child registry.
+const lineage = program.command('lineage')
+  .description('sign, register, inspect and revoke AI artifact lineage');
+
+lineage.command('keygen')
+  .description('create a dedicated Ed25519 lineage authority key outside the repository')
+  .action(async () => {
+    try {
+      const result = await generateLineageAuthorityKey();
+      console.log('Lineage authority key generated.');
+      console.log('  Key ID: ' + result.keyId);
+      console.log('  Private key (keep secret): ' + result.privateKeyPath);
+      console.log('  Trusted public key: ' + result.publicKeyPath);
+      console.log('  Share only the public key; import it elsewhere with: wrrntline lineage trust <public-key-file>');
+    } catch (err) {
+      console.error('ERROR lineage keygen: ' + (err as Error).message);
+      process.exit(1);
+    }
+  });
+
+lineage.command('trust <public-key-file>')
+  .description('trust an Ed25519 lineage public key supplied out of band')
+  .action(async (publicKeyFile: string) => {
+    try {
+      const result = await trustLineageAuthorityPublicKeyFile(publicKeyFile);
+      console.log('Trusted lineage authority public key.');
+      console.log('  Key ID: ' + result.keyId);
+      console.log('  Stored at: ' + result.publicKeyPath);
+    } catch (err) {
+      console.error('ERROR lineage trust: ' + (err as Error).message);
+      process.exit(1);
+    }
+  });
+
+lineage.command('export-public')
+  .description('export the active lineage authority public key for another machine')
+  .requiredOption('--out <path>', 'new file path for the public key')
+  .action(async (opts: { out: string }) => {
+    try {
+      const result = await exportLineageAuthorityPublicKey(opts.out);
+      console.log('Lineage public key exported.');
+      console.log('  Key ID: ' + result.keyId);
+      console.log('  File: ' + result.outputPath);
+      console.log('  This file is public; never export or share the private key.');
+    } catch (err) {
+      console.error('ERROR lineage export-public: ' + (err as Error).message);
+      process.exit(1);
+    }
+  });
+
+lineage.command('sign <draft-file>')
+  .description('sign an artifact manifest for an active Warrantline child and append the registration to the ledger')
+  .requiredOption('--out <path>', 'new output path for the signed manifest bundle')
+  .option('--parents <path>', 'JSON bundle containing previously registered parent manifests and ancestors')
+  .option('--artifact <path>', 'hash these exact artifact bytes instead of trusting artifact_digest in the draft')
+  .option('--allow-branch', 'allow writing on a non-base branch')
+  .action(async (draftFile: string, opts: { out: string; parents?: string; artifact?: string; allowBranch?: boolean }) => {
+    let outputPath: string | undefined;
+    let outputWritten = false;
+    try {
+      const repoRoot = process.cwd();
+      await assertOnBaseBranch(repoRoot, 'main', { allowBranch: opts.allowBranch });
+      const { events, malformed } = await readLedger(repoRoot);
+      if (malformed.length > 0) throw new Error('ledger contains malformed entries; run wrrntline doctor first');
+      const childRecords = await listChildren(repoRoot);
+      const draft = JSON.parse(await readFile(path.resolve(draftFile), 'utf8')) as unknown;
+      if (!draft || typeof draft !== 'object' || Array.isArray(draft)) throw new Error('draft must be a JSON object');
+
+      const childId = String((draft as Record<string, unknown>).child_id ?? '');
+      const childRecord = childRecords.find(item => item.childId === childId);
+      if (!childRecord) throw new Error('child identity is not registered in Warrantline: ' + childId);
+      if (childRecord.status !== 'active') throw new Error('only an active Warrantline child may create a lineage descendant: ' + childId);
+
+      const registrationEvent = events.find(event => event.type === 'child_registered' && event.child_id === childId);
+      if (!registrationEvent || registrationEvent.type !== 'child_registered') {
+        throw new Error('child registration event is missing for ' + childId);
+      }
+      const draftRecord = draft as Record<string, unknown>;
+      if (draftRecord.creation_event_id !== null && draftRecord.creation_event_id !== registrationEvent.id) {
+        throw new Error('creation_event_id must reference the exact child_registered ledger event');
+      }
+      draftRecord.creation_event_id = registrationEvent.id;
+
+      if (opts.artifact) {
+        const artifactBytes = await readFile(path.resolve(opts.artifact));
+        draftRecord.artifact_digest = digestArtifact(artifactBytes);
+      }
+
+      let parents: unknown[] = [];
+      if (opts.parents) {
+        const value = JSON.parse(await readFile(path.resolve(opts.parents), 'utf8')) as unknown;
+        if (Array.isArray(value)) parents = value;
+        else if (value && typeof value === 'object' && 'manifests' in value && Array.isArray((value as { manifests: unknown }).manifests)) {
+          parents = (value as { manifests: unknown[] }).manifests;
+        } else {
+          throw new Error('--parents must be a JSON array or an object with a manifests array');
+        }
+      }
+
+      const lineageRecords = replayLineageRegistrations(events);
+      const recordByAgent = new Map(lineageRecords.map(record => [record.agentId, record]));
+      for (const parent of parents) {
+        if (!parent || typeof parent !== 'object') throw new Error('parent manifest is malformed');
+        const parentRecord = recordByAgent.get(String((parent as { agent_id?: unknown }).agent_id ?? ''));
+        if (!parentRecord) throw new Error('parent manifest is not registered in the Warrantline ledger');
+        if (parentRecord.revokedAt) throw new Error('cannot derive from a revoked parent manifest: ' + parentRecord.agentId);
+        const parentNow = Date.now();
+        if (parentNow < Date.parse(parentRecord.notBefore) || parentNow >= Date.parse(parentRecord.expiresAt)) {
+          throw new Error('cannot derive from an inactive or expired parent manifest: ' + parentRecord.agentId);
+        }
+        if (parentRecord.manifestSha256 !== digestLineageManifest(parent as import('./lineage/manifest.js').LineageManifest)) {
+          throw new Error('parent manifest differs from its ledger-registered signed bytes: ' + parentRecord.agentId);
+        }
+        if (parentRecord.childId !== String((parent as { child_id?: unknown }).child_id ?? '')) {
+          throw new Error('parent manifest child identity differs from its ledger registration: ' + parentRecord.agentId);
+        }
+        const parentChild = childRecords.find(item => item.childId === parentRecord.childId);
+        if (!parentChild || parentChild.status !== 'active') {
+          throw new Error('parent Warrantline child is not active: ' + parentRecord.childId);
+        }
+      }
+
+      const manifest = await signWithLineageAuthority(draft);
+      const bundle = [...parents, manifest];
+      const report = verifyLineageBundle(bundle, await getTrustedLineagePublicKeys());
+      if (!report.valid) {
+        for (const issue of report.issues) console.error('INVALID: ' + issue);
+        throw new Error('refusing to write a lineage bundle that fails verification');
+      }
+      if (!report.activeAgentIds.includes(manifest.agent_id)) {
+        throw new Error('refusing to register a manifest that is not currently active');
+      }
+
+      outputPath = path.resolve(opts.out);
+      await mkdir(path.dirname(outputPath), { recursive: true });
+      await writeFile(outputPath, JSON.stringify({ manifests: bundle }, null, 2) + '\n', {
+        encoding: 'utf8',
+        flag: 'wx',
+        mode: 0o644,
+      });
+      outputWritten = true;
+
+      await withLock(repoRoot, async () => {
+        await appendLedger(repoRoot, {
+          v: 1,
+          id: await nextEventId(repoRoot),
+          ts: new Date().toISOString(),
+          type: 'lineage_manifest_registered',
+          child_id: manifest.child_id,
+          creation_event_id: manifest.creation_event_id as string,
+          agent_id: manifest.agent_id,
+          artifact_digest: manifest.artifact_digest,
+          manifest_sha256: digestLineageManifest(manifest),
+          signer_key_id: manifest.signature.key_id,
+          issued_at: manifest.issued_at,
+          not_before: manifest.not_before,
+          expires_at: manifest.expires_at,
+          parents: manifest.parents.map(parent => ({
+            agent_id: parent.agent_id,
+            child_id: parent.child_id,
+            artifact_digest: parent.artifact_digest,
+          })),
+        });
+      });
+
+      console.log('Signed and ledger-registered lineage manifest created.');
+      console.log('  Warrantline child: ' + manifest.child_id);
+      console.log('  Agent/artifact identity: ' + manifest.agent_id);
+      console.log('  Artifact: ' + manifest.artifact_digest);
+      console.log('  Parents: ' + manifest.parents.length);
+      console.log('  Explicit capabilities: ' + (manifest.capabilities.length > 0 ? manifest.capabilities.join(', ') : 'none'));
+      console.log('  Ledger event: child registration ' + manifest.creation_event_id + ' + lineage registration');
+      console.log('  File: ' + outputPath);
+      console.log('  This is provenance and bounded delegation, not runtime admission or a safety verdict.');
+    } catch (err) {
+      if (outputWritten && outputPath) await rm(outputPath, { force: true }).catch(() => undefined);
+      console.error('ERROR lineage sign: ' + (err as Error).message);
+      process.exit(1);
+    }
+  });
+
+lineage.command('verify <bundle-file>')
+  .description('verify signatures, trust anchors, ledger registration, parent links, revocation and expiry')
+  .action(async (bundleFile: string) => {
+    try {
+      const repoRoot = process.cwd();
+      const bundle = JSON.parse(await readFile(path.resolve(bundleFile), 'utf8')) as unknown;
+      const report = verifyLineageBundle(bundle, await getTrustedLineagePublicKeys());
+      if (!report.valid) {
+        for (const issue of report.issues) console.error('INVALID: ' + issue);
+        console.error('Lineage bundle cryptographic verification failed.');
+        process.exit(3);
+      }
+
+      const manifests = Array.isArray(bundle)
+        ? bundle
+        : (bundle && typeof bundle === 'object' && 'manifests' in bundle && Array.isArray((bundle as { manifests: unknown }).manifests)
+          ? (bundle as { manifests: unknown[] }).manifests
+          : []);
+      const { events, malformed } = await readLedger(repoRoot);
+      if (malformed.length > 0) throw new Error('ledger contains malformed entries; run wrrntline doctor');
+      const records = replayLineageRegistrations(events);
+      const recordByAgent = new Map(records.map(record => [record.agentId, record]));
+      const children = await listChildren(repoRoot);
+      const childById = new Map(children.map(child => [child.childId, child]));
+      const now = Date.now();
+
+      for (const raw of manifests) {
+        const manifest = raw as import('./lineage/manifest.js').LineageManifest;
+        const record = recordByAgent.get(manifest.agent_id);
+        if (!record) throw new Error('manifest is cryptographically valid but not registered in the Warrantline ledger: ' + manifest.agent_id);
+        if (record.manifestSha256 !== digestLineageManifest(manifest)
+          || record.artifactDigest !== manifest.artifact_digest
+          || record.childId !== manifest.child_id
+          || record.creationEventId !== manifest.creation_event_id) {
+          throw new Error('manifest no longer matches its immutable ledger registration: ' + manifest.agent_id);
+        }
+        if (record.revokedAt) throw new Error('lineage manifest is revoked: ' + manifest.agent_id + ' (' + record.revocationReason + ')');
+        const child = childById.get(manifest.child_id);
+        if (!child) throw new Error('manifest child is missing from the Warrantline child registry: ' + manifest.child_id);
+        if (child.status !== 'active') throw new Error('manifest child is not currently active: ' + manifest.child_id + ' (' + child.status + ')');
+        if (now < Date.parse(manifest.not_before) || now >= Date.parse(manifest.expires_at)) {
+          throw new Error('manifest is expired or not yet active: ' + manifest.agent_id);
+        }
+      }
+
+      console.log('Lineage bundle verified against signatures and Warrantline ledger.');
+      console.log('  Manifests: ' + report.manifestCount);
+      console.log('  Active artifact identities: ' + report.activeAgentIds.length);
+      console.log('  Child registry: linked');
+      console.log('  Revocation: checked');
+      console.log('  Note: provenance is not a safety verdict or authenticated runtime admission.');
+    } catch (err) {
+      console.error('ERROR lineage verify: ' + (err as Error).message);
+      process.exit(3);
+    }
+  });
+
+lineage.command('revoke <agent-id>')
+  .description('append an irreversible lineage-manifest revocation to the Warrantline ledger')
+  .requiredOption('--reason <text>', 'operator reason recorded in the ledger')
+  .option('--allow-branch', 'allow writing on a non-base branch')
+  .action(async (agentId: string, opts: { reason: string; allowBranch?: boolean }) => {
+    try {
+      const repoRoot = process.cwd();
+      await assertOnBaseBranch(repoRoot, 'main', { allowBranch: opts.allowBranch });
+      const { events, malformed } = await readLedger(repoRoot);
+      if (malformed.length > 0) throw new Error('ledger contains malformed entries; run wrrntline doctor');
+      const records = replayLineageRegistrations(events);
+      const record = records.find(item => item.agentId === agentId);
+      if (!record) throw new Error('lineage manifest not found: ' + agentId);
+      if (record.revokedAt) throw new Error('lineage manifest is already revoked: ' + agentId);
+      const reason = opts.reason.trim();
+      if (reason.length < 5 || reason.length > 500) throw new Error('reason must contain between 5 and 500 characters');
+      await withLock(repoRoot, async () => {
+        await appendLedger(repoRoot, {
+          v: 1,
+          id: await nextEventId(repoRoot),
+          ts: new Date().toISOString(),
+          type: 'lineage_manifest_revoked',
+          agent_id: agentId,
+          reason,
+        });
+      });
+      console.log('Lineage manifest revoked in the append-only Warrantline ledger: ' + agentId);
+      console.log('  Child identity: ' + record.childId);
+      console.log('  Reason: ' + reason);
+    } catch (err) {
+      console.error('ERROR lineage revoke: ' + (err as Error).message);
+      process.exit(1);
+    }
+  });
 
 program.parse(process.argv);

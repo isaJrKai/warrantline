@@ -418,6 +418,28 @@ export const LedgerEventSchema = z.discriminatedUnion('type', [
     note: z.string().trim().min(5).max(500),
   }),
   baseEvent.extend({
+    type: z.literal('lineage_manifest_registered'),
+    child_id: ChildIdSchema,
+    creation_event_id: z.string().regex(/^e-\d{6}$/),
+    agent_id: z.string().regex(/^agent_[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/),
+    artifact_digest: z.string().regex(/^sha256:[a-f0-9]{64}$/),
+    manifest_sha256: z.string().regex(/^[a-f0-9]{64}$/),
+    signer_key_id: z.string().regex(/^[a-f0-9]{64}$/),
+    issued_at: z.string().datetime({ offset: true }),
+    not_before: z.string().datetime({ offset: true }),
+    expires_at: z.string().datetime({ offset: true }),
+    parents: z.array(z.object({
+      agent_id: z.string().regex(/^agent_[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/),
+      child_id: ChildIdSchema,
+      artifact_digest: z.string().regex(/^sha256:[a-f0-9]{64}$/),
+    }).strict()).max(32),
+  }),
+  baseEvent.extend({
+    type: z.literal('lineage_manifest_revoked'),
+    agent_id: z.string().regex(/^agent_[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/),
+    reason: z.string().trim().min(5).max(500),
+  }),
+  baseEvent.extend({
     type: z.literal('womb_contract_registered'),
     child_id: ChildIdSchema,
     contract_id: z.string().regex(/^[a-z][a-z0-9-]{0,62}$/),
