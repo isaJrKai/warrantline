@@ -97,7 +97,7 @@ async function approvedClientInitialize(repoDir: string): Promise<object> {
     repoDir,
     identity.connectionId,
     'Integration test client enrollment',
-    cliEntrypoint ? { cliEntrypoint } : {},
+    { ...(cliEntrypoint ? { cliEntrypoint } : {}), requireLauncher: process.platform !== 'win32' },
   );
   launcherCommand = enrollment.launcherPath;
   await approveMcpConnection(repoDir, identity.connectionId, 'Integration test read-only approval', 1);
