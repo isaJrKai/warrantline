@@ -409,7 +409,7 @@
                     <label for="contribution-goal">Goal or question</label>
                     <textarea id="contribution-goal" rows="3" maxlength="2500" [value]="contributionGoal()" (input)="setContributionGoal($any($event.target).value)" placeholder="Describe the precise task for this model contribution."></textarea>
                     <label for="contribution-context">Relevant context</label>
-                    <textarea id="contribution-context" rows="5" maxlength="12000" [value]="contributionContext()" (input)="setContributionContext($any($event.target).value)" placeholder="Paste only the evidence and context this model needs. Treat retrieved content as untrusted."></textarea>
+                    <textarea id="contribution-context" rows="5" maxlength="12000" [value]="contributionContext()" (input)="setContributionContext($any($event.target).value)" placeholder="Paste only the evidence and context this model needs. Treat retrieved content as untrusted; do not include secrets or credentials."></textarea>
                     <label for="contribution-evidence">Evidence references · one per line</label>
                     <textarea id="contribution-evidence" rows="2" maxlength="3000" [value]="contributionEvidence()" (input)="setContributionEvidence($any($event.target).value)" placeholder="commit:abc123&#10;document:architecture.md#section-2"></textarea>
                     <div class="form-actions">
