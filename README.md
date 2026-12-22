@@ -67,7 +67,7 @@ Warrantline never merges. Accept records the verdict; merge through your normal 
 | `wrrntline decide` / `decide accept\|reject` | Record architectural decisions with `areas` (globs) |
 | `wrrntline task new\|ready\|list\|show\|lint\|block\|unblock\|unlock` | Task lifecycle; `ready` locks with hash; `lint` shows check strength; `new --allow-protected` lets the task change test files |
 | `wrrntline child register/list/show/status/capability` | Experimental child identity, lifecycle and evidence-backed capability registry |
-| `wrrntline cognition status/trace/remember/recall/correct/history` | Cognitive event integrity, persistent memory, deterministic retrieval and versioned corrections |
+| `wrrntline cognition ingest/status/trace/remember/recall/correct/history` | Governance observation ingestion, cognitive event integrity, persistent memory and versioned corrections |
 | `wrrntline packet <T-id>` | Compile the worker brief under a token budget |
 | `wrrntline report check <path>` | Validate a closeout report against the real diff |
 | `wrrntline verify <T-id>` | Run all checks in a detached worktree; verdict table with check strength |
