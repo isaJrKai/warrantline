@@ -213,10 +213,11 @@ describe('Stage 5: wrrntline mcp (stdio JSON-RPC)', () => {
       { jsonrpc: '2.0', id: 21, method: 'tools/call', params: { name: 'lease_take', arguments: { task_id: 'T-0001', worker: 'model' } } },
       { jsonrpc: '2.0', id: 22, method: 'tools/call', params: { name: 'lease_release', arguments: { task_id: 'T-0001', reason: 'model request' } } },
     ]);
-    expect(responses).toHaveLength(3);
-    for (const response of responses) {
-      expect(response.result?.isError).toBe(true);
-      expect(response.result?.content?.[0]?.text).toContain('read-only MCP interface');
+    expect(responses).toHaveLength(4);
+    for (const id of [20, 21, 22]) {
+      const response = responses.find(item => item.id === id);
+      expect(response?.result?.isError).toBe(true);
+      expect(response?.result?.content?.[0]?.text).toContain('fixed read-only allowlist');
     }
   });
 
@@ -244,7 +245,7 @@ describe('Stage 5: wrrntline mcp (stdio JSON-RPC)', () => {
       { jsonrpc: '2.0', id: 4, method: 'tools/call', params: { name: 'list_tasks', arguments: {} } },
       { jsonrpc: '2.0', id: 5, method: 'tools/call', params: { name: 'search_events', arguments: { limit: 5 } } },
     ]);
-    expect(responses.length).toBe(3);
+    expect(responses.length).toBe(4);
     const byId = new Map(responses.map(r => [r.id, r]));
     const status = byId.get(3);
     expect(status?.result?.content?.[0]?.text).toContain('No tasks');
@@ -263,7 +264,7 @@ describe('Stage 5: wrrntline mcp (stdio JSON-RPC)', () => {
       { jsonrpc: '2.0', id: 12, method: 'tools/call', params: { name: 'search_files', arguments: { query: 'test readme' } } },
       { jsonrpc: '2.0', id: 13, method: 'tools/call', params: { name: 'list_workers', arguments: {} } },
     ]);
-    expect(responses.length).toBe(4);
+    expect(responses.length).toBe(5);
     const byId = new Map(responses.map(r => [r.id, r]));
     const nextTask = byId.get(10);
     expect(nextTask?.result?.content?.[0]?.text).toContain('No eligible task');
