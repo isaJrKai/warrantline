@@ -55,13 +55,15 @@ function shellQuote(value: string): string {
   return "'" + value.replace(/'/g, "'\\''") + "'";
 }
 
-async function createMcpClientLauncher(repoRoot: string, connectionId: string): Promise<string | undefined> {
+async function createMcpClientLauncher(repoRoot: string, connectionId: string, cliEntrypoint?: string): Promise<string | undefined> {
   if (process.platform !== 'linux' && process.platform !== 'darwin') return undefined;
 
   // connections.ts is compiled to dist/commands/connections.js; the paired
   // installed CLI entry point is dist/cli.js. Source/test imports intentionally
   // have no launcher because they are not an installed MCP server executable.
-  const candidate = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../cli.js');
+  const candidate = cliEntrypoint
+    ? path.resolve(cliEntrypoint)
+    : path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../cli.js');
   let cliPath: string;
   try {
     cliPath = await realpath(candidate);
@@ -716,6 +718,7 @@ export async function enrollMcpClient(
   repoRoot: string,
   connectionId: string,
   reason: string,
+  options: { cliEntrypoint?: string } = {},
 ): Promise<{ credentialFingerprint: string; launcherPath?: string }> {
   if (!await hasActiveLedgerKey()) throw new Error('a trusted Ed25519 ledger key is required; run: wrrntline ledger keygen');
   if (reason.trim().length < 8 || reason.length > 500) throw new Error('reason must be 8..500 characters');
@@ -746,7 +749,7 @@ export async function enrollMcpClient(
       // Persist the secret first in a private per-user file; if the signed ledger
       // write fails, remove it. No plaintext credential is returned to callers.
       await saveMcpClientCredential(repoRoot, row.connectionId, token);
-      launcherPath = await createMcpClientLauncher(repoRoot, row.connectionId);
+      launcherPath = await createMcpClientLauncher(repoRoot, row.connectionId, options.cliEntrypoint);
       if (!hasSignedObservation) {
         await appendConnectionEventUnlocked(repoRoot, {
           type: 'connection_seen',
