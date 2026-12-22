@@ -36,6 +36,17 @@ import { readLedger } from './io/ledger-file.js';
 import { generateLedgerKey, trustLedgerPublicKeyFile, exportActiveLedgerPublicKey, verifyLedgerSignatures } from './io/ledger-signing.js';
 import { harnessBuild } from './harness/build.js';
 import type { TargetTool } from './harness/types.js';
+import { mkdir, readFile, writeFile } from 'node:fs/promises';
+import path from 'node:path';
+import {
+  digestArtifact,
+  exportLineageAuthorityPublicKey,
+  generateLineageAuthorityKey,
+  getTrustedLineagePublicKeys,
+  signWithLineageAuthority,
+  trustLineageAuthorityPublicKeyFile,
+  verifyLineageBundle,
+} from './lineage/manifest.js';
 
 const program = new Command();
 program
@@ -657,6 +668,136 @@ ledger
       }
     } catch (err) {
       console.error('ERROR ledger verify: ' + (err as Error).message);
+      process.exit(1);
+    }
+  });
+
+
+// wrrntline lineage — portable signed provenance for AI artifacts.
+// This is offline provenance only; it does not admit a runtime or grant execution access.
+const lineage = program.command('lineage').description('create and verify offline signed AI lineage manifests');
+
+lineage.command('keygen')
+  .description('create a dedicated Ed25519 lineage authority key outside the repository')
+  .action(async () => {
+    try {
+      const result = await generateLineageAuthorityKey();
+      console.log('Lineage authority key generated.');
+      console.log('  Key ID: ' + result.keyId);
+      console.log('  Private key (keep secret): ' + result.privateKeyPath);
+      console.log('  Trusted public key: ' + result.publicKeyPath);
+      console.log('  Share only the public key; import it elsewhere with: wrrntline lineage trust <public-key-file>');
+    } catch (err) {
+      console.error('ERROR lineage keygen: ' + (err as Error).message);
+      process.exit(1);
+    }
+  });
+
+lineage.command('trust <public-key-file>')
+  .description('trust an Ed25519 lineage public key supplied out of band')
+  .action(async (publicKeyFile: string) => {
+    try {
+      const result = await trustLineageAuthorityPublicKeyFile(publicKeyFile);
+      console.log('Trusted lineage authority public key.');
+      console.log('  Key ID: ' + result.keyId);
+      console.log('  Stored at: ' + result.publicKeyPath);
+    } catch (err) {
+      console.error('ERROR lineage trust: ' + (err as Error).message);
+      process.exit(1);
+    }
+  });
+
+lineage.command('export-public')
+  .description('export the active lineage authority public key for another machine')
+  .requiredOption('--out <path>', 'new file path for the public key')
+  .action(async (opts: { out: string }) => {
+    try {
+      const result = await exportLineageAuthorityPublicKey(opts.out);
+      console.log('Lineage public key exported.');
+      console.log('  Key ID: ' + result.keyId);
+      console.log('  File: ' + result.outputPath);
+      console.log('  This file is public; never export or share the private key.');
+    } catch (err) {
+      console.error('ERROR lineage export-public: ' + (err as Error).message);
+      process.exit(1);
+    }
+  });
+
+lineage.command('sign <draft-file>')
+  .description('sign a manifest draft; parent references require a complete --parents bundle')
+  .requiredOption('--out <path>', 'new output path for the signed manifest bundle')
+  .option('--parents <path>', 'JSON bundle containing all signed parent manifests and ancestors')
+  .option('--artifact <path>', 'hash these exact artifact bytes instead of trusting artifact_digest in the draft')
+  .action(async (draftFile: string, opts: { out: string; parents?: string; artifact?: string }) => {
+    try {
+      const draft = JSON.parse(await readFile(path.resolve(draftFile), 'utf8')) as unknown;
+      if (opts.artifact) {
+        if (!draft || typeof draft !== 'object' || Array.isArray(draft)) {
+          throw new Error('draft must be a JSON object');
+        }
+        const artifactBytes = await readFile(path.resolve(opts.artifact));
+        (draft as Record<string, unknown>).artifact_digest = digestArtifact(artifactBytes);
+      }
+      let parents: unknown[] = [];
+      if (opts.parents) {
+        const value = JSON.parse(await readFile(path.resolve(opts.parents), 'utf8')) as unknown;
+        if (Array.isArray(value)) {
+          parents = value;
+        } else if (value && typeof value === 'object' && 'manifests' in value && Array.isArray((value as { manifests: unknown }).manifests)) {
+          parents = (value as { manifests: unknown[] }).manifests;
+        } else {
+          throw new Error('--parents must be a JSON array or an object with a manifests array');
+        }
+      }
+
+      const manifest = await signWithLineageAuthority(draft);
+      const bundle = [...parents, manifest];
+      const report = verifyLineageBundle(bundle, await getTrustedLineagePublicKeys());
+      if (!report.valid) {
+        for (const issue of report.issues) console.error('INVALID: ' + issue);
+        console.error('Refusing to write a lineage bundle that fails verification.');
+        process.exit(3);
+      }
+
+      const outputPath = path.resolve(opts.out);
+      await mkdir(path.dirname(outputPath), { recursive: true });
+      await writeFile(outputPath, JSON.stringify({ manifests: bundle }, null, 2) + '\n', {
+        encoding: 'utf8',
+        flag: 'wx',
+        mode: 0o644,
+      });
+      console.log('Signed lineage bundle created.');
+      console.log('  Agent: ' + manifest.agent_id);
+      console.log('  Artifact: ' + manifest.artifact_digest);
+      console.log('  Parent manifests: ' + parents.length);
+      console.log('  Explicit capabilities: ' + (manifest.capabilities.length > 0 ? manifest.capabilities.join(', ') : 'none'));
+      console.log('  File: ' + outputPath);
+      console.log('  Status: offline provenance only; runtime admission is not implemented in this increment.');
+    } catch (err) {
+      console.error('ERROR lineage sign: ' + (err as Error).message);
+      process.exit(1);
+    }
+  });
+
+lineage.command('verify <bundle-file>')
+  .description('verify bundle signatures, trust anchors, lineage links, cycles, grants and current expiry')
+  .action(async (bundleFile: string) => {
+    try {
+      const bundle = JSON.parse(await readFile(path.resolve(bundleFile), 'utf8')) as unknown;
+      const report = verifyLineageBundle(bundle, await getTrustedLineagePublicKeys());
+      if (!report.valid) {
+        for (const issue of report.issues) console.error('INVALID: ' + issue);
+        console.error('Lineage bundle verification failed.');
+        process.exit(3);
+      }
+      console.log('Lineage bundle cryptographically verified.');
+      console.log('  Manifests: ' + report.manifestCount);
+      console.log('  Currently active: ' + report.activeAgentIds.length);
+      console.log('  Expired or not yet active: ' + report.inactiveAgentIds.length);
+      for (const agentId of report.inactiveAgentIds) console.log('  Inactive: ' + agentId);
+      console.log('  Note: a valid signature is provenance, not a safety verdict or runtime admission.');
+    } catch (err) {
+      console.error('ERROR lineage verify: ' + (err as Error).message);
       process.exit(1);
     }
   });

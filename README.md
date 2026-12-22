@@ -297,3 +297,16 @@ Status: Stages 1–5 (Packets, Verify, Freshness, View, and Reach) are implement
 ## License
 
 MIT — see [LICENSE](LICENSE).
+
+## AI artifact lineage (offline preview)
+
+Warrantline can issue portable Ed25519-signed lineage manifests for AI artifacts. Each manifest binds a logical agent identity to an exact SHA-256 artifact digest, records explicit parent links, and carries a time-bounded capability list. A descendant's grant must be a subset of every parent's grant.
+
+The local CLI supports:
+
+- `wrrntline lineage keygen` — create a dedicated lineage authority key.
+- `wrrntline lineage sign lineage-draft.json --out lineage-bundle.json --artifact model.bin` — hash exact artifact bytes and sign a root manifest.
+- `wrrntline lineage verify lineage-bundle.json` — verify the signed bundle.
+- `wrrntline lineage trust <public-key-file>` — explicitly trust another authority's public key.
+
+Keep the private key outside the repository. Parent manifests and their ancestors must be supplied with `--parents <parent-bundle.json>`. A manifest with a null `creation_event_id` is portable provenance only: it is not ledger-registered and does not authorize runtime execution. Even a cryptographically valid manifest is not a model safety verdict. See `docs/research/ai-lineage-protocol.md` for scope and remaining stages.
