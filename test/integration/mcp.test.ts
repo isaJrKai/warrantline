@@ -224,12 +224,14 @@ describe('Stage 5: wrrntline mcp (stdio JSON-RPC)', () => {
 
     await setupTask(repoDir, 'T-0001', ['src/**'], [
       { id: 'scope', type: 'diff_scope', allow: ['src/**'] },
-      { id: 'contract', type: 'contract', file: 'README.md', expect: 'present' },
+      { id: 'contract', type: 'contract', file: 'README.md', expect: 'either' },
       { id: 'secrets', type: 'no_secrets' },
     ]);
     execSync(`${cliRunner()} task ready T-0001`, { cwd: repoDir, stdio: 'pipe' });
     const packetOutput = execSync(`${cliRunner()} packet T-0001`, { cwd: repoDir, encoding: 'utf8' });
     expect(packetOutput).not.toContain(token!);
+    const generatedPacket = await readFile(path.join(repoDir, 'project-memory', 'packets', 'T-0001.md'), 'utf8');
+    expect(generatedPacket).not.toContain(token!);
   });
 
   it('denies tool discovery and calls before operator enrollment and approval', async () => {
