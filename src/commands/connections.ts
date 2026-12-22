@@ -48,7 +48,7 @@ function mcpCredentialPath(repoRoot: string, connectionId: string): string {
 }
 
 function mcpLauncherPath(repoRoot: string, connectionId: string): string {
-  return mcpCredentialPath(repoRoot, connectionId).replace(/\\.token$/, '.sh');
+  return mcpCredentialPath(repoRoot, connectionId).replace(/\.token$/, '.sh');
 }
 
 function shellQuote(value: string): string {
@@ -93,7 +93,7 @@ async function createMcpClientLauncher(repoRoot: string, connectionId: string): 
     'export WRRNTLINE_MCP_TOKEN',
     'exec "$NODE_BIN" "$CLI_ENTRY" mcp',
     '',
-  ].join('\\n');
+  ].join('\n');
 
   const temporary = target + '.' + process.pid + '.' + randomBytes(6).toString('hex') + '.tmp';
   try {
@@ -124,7 +124,7 @@ async function saveMcpClientCredential(repoRoot: string, connectionId: string, t
   const target = mcpCredentialPath(repoRoot, connectionId);
   const temporary = target + '.' + process.pid + '.' + randomBytes(6).toString('hex') + '.tmp';
   try {
-    await writeFile(temporary, token + '\\n', { encoding: 'utf8', mode: 0o600, flag: 'wx' });
+    await writeFile(temporary, token + '\n', { encoding: 'utf8', mode: 0o600, flag: 'wx' });
     if (process.platform !== 'win32') await chmod(temporary, 0o600);
     await rename(temporary, target);
   } finally {
@@ -169,7 +169,10 @@ export async function readMcpClientCredential(repoRoot: string, identity: McpCli
 }
 
 async function removeMcpClientCredential(repoRoot: string, connectionId: string): Promise<void> {
-  await rm(mcpCredentialPath(repoRoot, connectionId), { force: true });
+  await Promise.all([
+    rm(mcpCredentialPath(repoRoot, connectionId), { force: true }),
+    rm(mcpLauncherPath(repoRoot, connectionId), { force: true }),
+  ]);
 }
 
 export interface McpClientIdentity {
