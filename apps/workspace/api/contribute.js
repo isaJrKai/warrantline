@@ -143,7 +143,7 @@ export default async function handler(req, res) {
       result,
       accepted: false
     });
-    const pathname = PATHS.CONTRIBUTION_PREFIX + new Date().toISOString().slice(0, 10) + "/" + id + ".json";
+    const pathname = PATHS.CONTRIBUTION_PREFIX + id + ".json";
     await blobWrite(pathname, record, false);
     return json(res, 200, { contribution: record });
   } catch (error) {
