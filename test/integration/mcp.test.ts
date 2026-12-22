@@ -72,7 +72,7 @@ async function mcpExchange(repoDir: string, requests: object[], secretToCheck?: 
   });
 }
 
-async function approvedClientInitialize(): Promise<object> {
+async function approvedClientInitialize(repoDir: string): Promise<object> {
   const clientInfo = { name: 'Warrantline Integration Client', version: '1.0.0' };
   const identity = identifyMcpClient(clientInfo, '2025-06-18');
   await recordMcpClientSeen(repoDir, identity);
@@ -123,7 +123,7 @@ describe('Stage 5: wrrntline mcp (stdio JSON-RPC)', () => {
   });
 
   it('initializes with server info and protocol version', async () => {
-    const initialize = await approvedClientInitialize();
+    const initialize = await approvedClientInitialize(repoDir);
     const [init] = await mcpExchange(repoDir, [initialize]);
     expect(init.id).toBe(1);
     expect(init.result?.serverInfo?.name).toBe('wrrntline');
@@ -133,7 +133,7 @@ describe('Stage 5: wrrntline mcp (stdio JSON-RPC)', () => {
   });
 
   it.skipIf(process.platform === 'win32')('advertises only the explicit read-only tool allowlist', async () => {
-    const initialize = await approvedClientInitialize();
+    const initialize = await approvedClientInitialize(repoDir);
     const responses = await mcpExchange(repoDir, [
       initialize,
       { jsonrpc: '2.0', id: 2, method: 'tools/list' },
@@ -168,7 +168,7 @@ describe('Stage 5: wrrntline mcp (stdio JSON-RPC)', () => {
     ], repoDir);
     expect(trace.code, trace.stderr).toBe(0);
 
-    const initialize = await approvedClientInitialize();
+    const initialize = await approvedClientInitialize(repoDir);
     const responses = await mcpExchange(repoDir, [
       initialize,
       { jsonrpc: '2.0', id: 40, method: 'tools/call', params: { name: 'cognition_status', arguments: {} } },
@@ -196,7 +196,7 @@ describe('Stage 5: wrrntline mcp (stdio JSON-RPC)', () => {
     const original = await readFile(logPath, 'utf8');
     await writeFile(logPath, original.replace('Original cognitive memory', 'Tampered cognitive memory'), 'utf8');
 
-    const initialize = await approvedClientInitialize();
+    const initialize = await approvedClientInitialize(repoDir);
     const responses = await mcpExchange(repoDir, [
       initialize,
       { jsonrpc: '2.0', id: 43, method: 'tools/call', params: { name: 'doctor', arguments: {} } },
@@ -206,7 +206,7 @@ describe('Stage 5: wrrntline mcp (stdio JSON-RPC)', () => {
     expect(response.result?.content?.[0]?.text).toContain('hash mismatch');
   });
   it.skipIf(process.platform === 'win32')('rejects direct calls to former state-changing MCP tools', async () => {
-    const initialize = await approvedClientInitialize();
+    const initialize = await approvedClientInitialize(repoDir);
     const responses = await mcpExchange(repoDir, [
       initialize,
       { jsonrpc: '2.0', id: 20, method: 'tools/call', params: { name: 'get_packet', arguments: { task_id: 'T-0001' } } },
@@ -226,7 +226,7 @@ describe('Stage 5: wrrntline mcp (stdio JSON-RPC)', () => {
     const original = '<!-- baton:generated -->\noperator-owned snapshot marker\n<!-- /baton:generated -->\n';
     await writeFile(statePath, original);
 
-    const initialize = await approvedClientInitialize();
+    const initialize = await approvedClientInitialize(repoDir);
     const responses = await mcpExchange(repoDir, [
       initialize,
       { jsonrpc: '2.0', id: 30, method: 'tools/call', params: { name: 'status', arguments: {} } },
@@ -238,7 +238,7 @@ describe('Stage 5: wrrntline mcp (stdio JSON-RPC)', () => {
   });
 
   it.skipIf(process.platform === 'win32')('answers async tool calls before exit and reports empty state', async () => {
-    const initialize = await approvedClientInitialize();
+    const initialize = await approvedClientInitialize(repoDir);
     const responses = await mcpExchange(repoDir, [
       initialize,
       { jsonrpc: '2.0', id: 3, method: 'tools/call', params: { name: 'status', arguments: {} } },
@@ -256,7 +256,7 @@ describe('Stage 5: wrrntline mcp (stdio JSON-RPC)', () => {
   });
 
   it.skipIf(process.platform === 'win32')('v1.3 tools: next_task, project_done, search_files, list_workers respond', async () => {
-    const initialize = await approvedClientInitialize();
+    const initialize = await approvedClientInitialize(repoDir);
     const responses = await mcpExchange(repoDir, [
       initialize,
       { jsonrpc: '2.0', id: 10, method: 'tools/call', params: { name: 'next_task', arguments: {} } },
@@ -288,7 +288,7 @@ describe('Stage 5: wrrntline mcp (stdio JSON-RPC)', () => {
   });
 
   it.skipIf(process.platform === 'win32')('does not let peer-asserted clientInfo select a different enrolled client credential', async () => {
-    const initialize = await approvedClientInitialize();
+    const initialize = await approvedClientInitialize(repoDir);
     const otherInfo = { name: 'Second Approved MCP Client', version: '1.0.0' };
     const otherIdentity = identifyMcpClient(otherInfo, '2025-06-18');
     await recordMcpClientSeen(repoDir, otherIdentity);
@@ -314,6 +314,7 @@ describe('Stage 5: wrrntline mcp (stdio JSON-RPC)', () => {
   it('refuses non-interactive operator authority changes without ledger mutation', async () => {
     const identity = identifyMcpClient({ name: 'Operator Gate Test Client', version: '1.0.0' }, '2025-06-18');
     await recordMcpClientSeen(repoDir, identity);
+    await enrollMcpClient(repoDir, identity.connectionId, 'Enroll operator gate integration test client');
     const ledgerPath = path.join(repoDir, 'project-memory/ledger.jsonl');
     const before = await readFile(ledgerPath, 'utf8');
     let stderr = '';
