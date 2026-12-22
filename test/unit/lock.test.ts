@@ -120,6 +120,45 @@ describe('repository lock ownership', () => {
     await expect(access(lockPath)).rejects.toThrow();
   });
 
+  it('reclaims an aged, well-formed lock only when its same-host owner PID is gone', async () => {
+    const root = await freshRepo();
+    const lockPath = path.join(root, '.baton', 'lock');
+    const owner = {
+      version: 1,
+      pid: 99_999_999,
+      host: os.hostname(),
+      createdAt: new Date(Date.now() - 60_000).toISOString(),
+      nonce: 'a'.repeat(32),
+    };
+    await writeFile(lockPath, JSON.stringify(owner) + '\\n');
+
+    await expect(withLock(root, async () => 'recovered')).resolves.toBe('recovered');
+    await expect(access(lockPath)).rejects.toThrow();
+  });
+
+  it('does not reclaim an aged lock while its same-host owner process is alive', async () => {
+    const root = await freshRepo();
+    const lockPath = path.join(root, '.baton', 'lock');
+    const owner = {
+      version: 1,
+      pid: process.pid,
+      host: os.hostname(),
+      createdAt: new Date(Date.now() - 60_000).toISOString(),
+      nonce: 'b'.repeat(32),
+    };
+    await writeFile(lockPath, JSON.stringify(owner) + '\\n');
+
+    let entered = false;
+    const waiting = withLock(root, async () => { entered = true; });
+    await new Promise(resolve => setTimeout(resolve, 60));
+    expect(entered).toBe(false);
+    expect(JSON.parse(await readFile(lockPath, 'utf8')).pid).toBe(process.pid);
+
+    await unlink(lockPath);
+    await waiting;
+    expect(entered).toBe(true);
+  });
+
   it('waits while another process owns the filesystem lock', async () => {
     const root = await freshRepo();
     const lockPath = path.join(root, '.baton', 'lock');
