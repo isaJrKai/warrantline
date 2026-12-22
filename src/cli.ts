@@ -43,6 +43,7 @@ import { registerChild, listChildren, showChild, setChildStatus, recordChildCapa
 import { checkWombContract, registerWombContract, verifyWombContract, formatWombCheck, formatWombVerification } from './commands/womb.js';
 import { recordCognitiveTrace, readCognitiveEvents } from './cognition/store.js';
 import { rememberMemory, correctMemory, recallMemories } from './memory/episodic.js';
+import { getCognitionSnapshot, formatCognitionSnapshot } from './cognition/facade.js';
 import type { CognitiveMemoryType, CognitiveTraceKind } from './cognition/schema.js';
 import { appendLedger, nextEventId } from './services/ledger.js';
 import { replayLineageRegistrations } from './core/lineage.js';
@@ -1149,6 +1150,20 @@ program
 // wrrntline cognition — auditable cognitive traces and persistent memory (Phase 0).
 const cognition = program.command('cognition')
   .description('record cognitive activity and manage persistent Mother memory');
+
+cognition
+  .command('status')
+  .description('verify and summarize the cognitive event stream and derived memory state')
+  .action(async () => {
+    try {
+      const snapshot = await getCognitionSnapshot(process.cwd());
+      console.log(formatCognitionSnapshot(snapshot));
+    } catch (err) {
+      console.error('ERROR cognition status: ' + (err as Error).message);
+      process.exit(1);
+    }
+  });
+
 
 cognition
   .command('trace <kind> <summary>')
