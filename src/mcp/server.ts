@@ -553,6 +553,8 @@ export async function runMcpServer(repoRoot: string): Promise<void> {
     return outputQueue;
   };
   let clientIdentity: McpClientIdentity | null = null;
+  const denialAuditCooldowns = new Map<string, number>();
+  const denialAuditInFlight = new Set<string>();
 
   const maybeExit = () => {
     if (closed && pending === 0 && !exitScheduled) {
@@ -593,12 +595,24 @@ export async function runMcpServer(repoRoot: string): Promise<void> {
       process.stderr.write(`[Warrantline] denied MCP ${method}: no registered client identity\n`);
       return;
     }
-    // The observation cache itself enforces the 30-second refresh window.
-    // Avoid permanent session dedupe so later denials can refresh and failed writes can retry.
+    // Throttle repeated denials without suppressing future refreshes. Only a
+    // successful cache write starts the cooldown; failed writes remain retryable.
+    const key = `${clientIdentity.connectionId}:${method}:${reason}`;
+    const now = Date.now();
+    for (const [entry, timestamp] of denialAuditCooldowns) {
+      if (now - timestamp >= 60_000) denialAuditCooldowns.delete(entry);
+    }
+    const last = denialAuditCooldowns.get(key);
+    if ((last !== undefined && now - last < 30_000) || denialAuditInFlight.has(key)) return;
+    denialAuditInFlight.add(key);
     try {
       await recordMcpClientDenied(repoRoot, clientIdentity, method, reason, toolName);
+      denialAuditCooldowns.set(key, Date.now());
     } catch (err) {
+      denialAuditCooldowns.delete(key);
       process.stderr.write(`[Warrantline] MCP denial audit failed: ${(err as Error).message}\n`);
+    } finally {
+      denialAuditInFlight.delete(key);
     }
   };
 
