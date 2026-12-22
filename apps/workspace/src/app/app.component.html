@@ -81,6 +81,9 @@
           <svg viewBox="0 0 24 24" aria-hidden="true"><path d="m8 8-4 4 4 4M16 8l4 4-4 4M14 5l-4 14"/></svg>
           {{ developerViewOpen() ? 'Hide developer view' : 'Developer view' }}
         </button>
+        @if (workspaceAuthenticated()) {
+          <button class="developer-toggle" type="button" (click)="signOutWorkspace()">Sign out</button>
+        }
       </div>
     </header>
 
@@ -487,8 +490,9 @@
             }
             @case ('settings') {
               <div class="large-empty-icon" aria-hidden="true">05</div>
-              <h2>Workspace settings</h2>
-              <p>Connection controls and execution preferences will appear here when their secure services are implemented.</p>
+              <h2>Workspace security</h2>
+              <p>Provider keys are encrypted server-side in private storage. Operator sessions use signed, HttpOnly, same-site cookies. Model contributions are proposals; human approval is required before workspace memory is written.</p>
+              <button class="secondary-button" type="button" (click)="signOutWorkspace()">End operator session</button>
             }
           }
         </section>
@@ -619,6 +623,37 @@
     </footer>
   </main>
 </div>
+
+
+@if (workspaceAuthChecking()) {
+  <div class="workspace-auth-backdrop">
+    <section class="workspace-auth-card">
+      <div class="eyebrow">Warrantline private workspace</div>
+      <h1>Checking operator session</h1>
+      <p>Secure workspace access is being verified.</p>
+    </section>
+  </div>
+} @else if (!workspaceAuthenticated()) {
+  <div class="workspace-auth-backdrop">
+    <section class="workspace-auth-card" aria-labelledby="workspace-auth-title">
+      <div class="workspace-auth-brand">Warrantline</div>
+      <div class="eyebrow">Private operator workspace</div>
+      <h1 id="workspace-auth-title">Sign in to Warrantline</h1>
+      <p>Use the private operator token to manage AI connections, cognitive channels and workspace memory.</p>
+      @if (!workspaceConfigured()) {
+        <div class="auth-error">Private workspace access is not configured on this deployment. Configure the production operator token before signing in.</div>
+      } @else {
+        <form class="workspace-auth-form" (submit)="$event.preventDefault(); signInWorkspace()">
+          <label for="workspace-auth-token">Private operator token</label>
+          <input id="workspace-auth-token" type="password" autocomplete="current-password" [value]="workspaceAuthToken()" (input)="setWorkspaceAuthToken($any($event.target).value)" placeholder="Enter private operator token">
+          <button class="primary-button full-width" type="submit" [disabled]="workspaceAuthBusy()">{{ workspaceAuthBusy() ? 'Signing in…' : 'Continue securely' }}</button>
+        </form>
+      }
+      @if (workspaceAuthError()) { <p class="auth-error" role="alert">{{ workspaceAuthError() }}</p> }
+      <p class="auth-footnote">Your token is exchanged for a short-lived HttpOnly session cookie. It is not stored in browser storage.</p>
+    </section>
+  </div>
+}
 
 @if (connectDialogOpen()) {
   <div class="dialog-backdrop" role="presentation" (click)="closeConnectDialog()">
