@@ -14,7 +14,8 @@ import {
   recordMcpClientDenied,
   revokeMcpConnection,
 } from '../../src/commands/connections.js';
-import { generateLedgerKey } from '../../src/io/ledger-signing.js';
+import { generateLedgerKey, trustLedgerPublicKeyFile } from '../../src/io/ledger-signing.js';
+import { appendLedger, nextEventId } from '../../src/services/ledger.js';
 
 const roots: string[] = [];
 const previousConfig = process.env.WRRNTLINE_CONFIG_DIR;
@@ -27,9 +28,9 @@ async function fixture() {
   await mkdir(path.join(repo, 'project-memory'), { recursive: true });
   await writeFile(path.join(repo, 'project-memory/ledger.jsonl'), '');
   process.env.WRRNTLINE_CONFIG_DIR = config;
-  await generateLedgerKey();
+  const ownerKey = await generateLedgerKey();
   const identity = identifyMcpClient({ name: 'Unit Test MCP', version: '1.2.3' }, '2025-06-18');
-  return { repo, config, identity };
+  return { repo, config, identity, ownerKey };
 }
 
 afterEach(async () => {
@@ -126,6 +127,75 @@ describe('MCP client identity and admission', () => {
     expect(oldTokenAdmission.allowed).toBe(false);
     const newTokenAdmission = await mcpClientAdmission(repo, identity, rotatedToken);
     expect(newTokenAdmission.allowed).toBe(process.platform === 'linux' || process.platform === 'darwin');
+  });
+
+  it('rejects approval when the enrolled credential changes after operator confirmation', async () => {
+    const { repo, identity } = await fixture();
+    await recordMcpClientSeen(repo, identity);
+    const first = await enrollMcpClient(repo, identity.connectionId, 'Initial enrollment for approval race test');
+    await revokeMcpConnection(repo, identity.connectionId, 'Rotate credential during approval race test');
+    const second = await enrollMcpClient(repo, identity.connectionId, 'Replacement enrollment for approval race test');
+    expect(second.credentialFingerprint).not.toBe(first.credentialFingerprint);
+
+    await expect(approveMcpConnection(
+      repo,
+      identity.connectionId,
+      'Reject stale approval confirmation after credential rotation',
+      1,
+      first.credentialFingerprint,
+    )).rejects.toThrow(/credential changed after operator confirmation/);
+    expect((await loadConnectionInventory(repo)).rows[0]?.status).toBe('ENROLLED');
+
+    await approveMcpConnection(
+      repo,
+      identity.connectionId,
+      'Approve only the replacement credential after fresh confirmation',
+      1,
+      second.credentialFingerprint,
+    );
+    expect((await loadConnectionInventory(repo)).rows[0]?.status).toBe('APPROVED');
+  });
+
+  it('does not accept MCP control records signed by a trusted but non-active collaborator key', async () => {
+    const { repo, config, identity, ownerKey } = await fixture();
+    await recordMcpClientSeen(repo, identity);
+    const enrollment = await enrollMcpClient(repo, identity.connectionId, 'Enroll for collaborator signer rejection');
+
+    const collaboratorConfig = await mkdtemp(path.join(tmpdir(), 'wrrntline-collaborator-config-'));
+    roots.push(collaboratorConfig);
+    const originalConfig = process.env.WRRNTLINE_CONFIG_DIR;
+    let collaboratorKey: Awaited<ReturnType<typeof generateLedgerKey>>;
+    try {
+      process.env.WRRNTLINE_CONFIG_DIR = collaboratorConfig;
+      collaboratorKey = await generateLedgerKey();
+      await trustLedgerPublicKeyFile(ownerKey.publicKeyPath);
+      const eventId = await nextEventId(repo);
+      await appendLedger(repo, {
+        v: 1,
+        id: eventId,
+        ts: new Date().toISOString(),
+        type: 'connection_approved',
+        connection_id: identity.connectionId,
+        fingerprint: identity.fingerprint,
+        scope: 'mcp.read-only',
+        credential_fingerprint: enrollment.credentialFingerprint,
+        reason: 'Collaborator key attempts to grant MCP access',
+        expires_at: new Date(Date.now() + 60 * 60 * 1000).toISOString(),
+      });
+    } finally {
+      if (originalConfig === undefined) delete process.env.WRRNTLINE_CONFIG_DIR;
+      else process.env.WRRNTLINE_CONFIG_DIR = originalConfig;
+    }
+
+    await trustLedgerPublicKeyFile(collaboratorKey!.publicKeyPath);
+    const inventory = await loadConnectionInventory(repo);
+    expect(inventory.integrityIssues.some(issue => issue.includes('E_MCP_CONTROL_SIGNER_UNAUTHORIZED'))).toBe(true);
+    expect(inventory.rows.find(row => row.connectionId === identity.connectionId)?.status).toBe('SUSPICIOUS');
+    const token = await readMcpClientCredential(repo, identity);
+    const admission = await mcpClientAdmission(repo, identity, token);
+    expect(admission.allowed).toBe(false);
+    expect(admission.status).toBe('SUSPICIOUS');
+    expect(config).toBe(process.env.WRRNTLINE_CONFIG_DIR);
   });
 
   it('refuses a credential store configured inside the repository', async () => {
