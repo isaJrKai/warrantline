@@ -597,6 +597,8 @@ export class AppComponent {
   isMemoryAccepted(summary: string, sourceContributionId: string): boolean {
     return this.memories().some((memory) => memory.sourceContributionId === sourceContributionId && memory.summary === summary);
   }
+
+  navigate(view: WorkspaceView): void {
     this.activeView.set(view);
     this.requestFeedback.set(null);
   }
