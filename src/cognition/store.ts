@@ -105,9 +105,17 @@ export async function appendCognitiveEvents(
         sequence: current.length + created.length + 1,
         previous_hash: previousHash,
       };
-      const event = CognitiveEventSchema.parse({
+      // Normalize through the schema before hashing: trim transforms must be
+      // identical when the event is later read and replayed.
+      const normalized = CognitiveEventSchema.parse({
         ...base,
-        hash: hashEvent(base as Omit<CognitiveEvent, 'hash'>),
+        hash: '0'.repeat(64),
+      });
+      const { hash: placeholderHash, ...unsigned } = normalized;
+      void placeholderHash;
+      const event = CognitiveEventSchema.parse({
+        ...unsigned,
+        hash: hashEvent(unsigned),
       });
       const line = JSON.stringify(event);
       if (Buffer.byteLength(line, 'utf8') > MAX_LINE_BYTES) {
