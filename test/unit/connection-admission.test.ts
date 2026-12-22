@@ -17,6 +17,7 @@ import {
 } from '../../src/commands/connections.js';
 import { generateLedgerKey, trustLedgerPublicKeyFile } from '../../src/io/ledger-signing.js';
 import { appendLedger, nextEventId } from '../../src/services/ledger.js';
+import { LedgerEventSchema } from '../../src/core/schemas.js';
 
 const roots: string[] = [];
 const previousConfig = process.env.WRRNTLINE_CONFIG_DIR;
@@ -41,6 +42,20 @@ afterEach(async () => {
 });
 
 describe('MCP client identity and admission', () => {
+  it('accepts ordinary verify_started ledger records with numeric run and task IDs', () => {
+    const parsed = LedgerEventSchema.safeParse({
+      v: 1,
+      id: 'e-000001',
+      ts: new Date().toISOString(),
+      type: 'verify_started',
+      run_id: 'r-0001',
+      task: 'T-0001',
+      base_commit: 'a'.repeat(40),
+      head_commit: 'b'.repeat(40),
+    });
+    expect(parsed.success).toBe(true);
+  });
+
   it('rejects missing, malformed and oversized self-asserted client identity', () => {
     expect(() => identifyMcpClient(null, '2025-06-18')).toThrow(/clientInfo/);
     expect(() => identifyMcpClient({ name: 'client' }, '2025-06-18')).toThrow(/version/);
@@ -297,6 +312,24 @@ describe('MCP client identity and admission', () => {
     expect(admission.allowed).toBe(false);
     expect(admission.status).toBe(process.platform === 'win32' ? 'BLOCKED' : 'SUSPICIOUS');
     expect(config).toBe(process.env.WRRNTLINE_CONFIG_DIR);
+  });
+
+  it.skipIf(process.platform === 'win32')('rejects a symlinked CLI entrypoint when creating an operator launcher', async () => {
+    const { repo, config, identity } = await fixture();
+    await recordMcpClientSeen(repo, identity);
+    const linkedCli = path.join(config, 'linked-cli.js');
+    await symlink(process.execPath, linkedCli);
+
+    await expect(enrollMcpClient(
+      repo,
+      identity.connectionId,
+      'Reject symlinked MCP launcher entrypoint',
+      { cliEntrypoint: linkedCli, requireLauncher: true },
+    )).rejects.toThrow(/could not create the private MCP launcher/);
+
+    expect(await readMcpClientCredential(repo, identity)).toBeNull();
+    const inventory = await loadConnectionInventory(repo);
+    expect(inventory.rows[0]?.status).toBe('UNVERIFIED');
   });
 
   it('refuses a credential store configured inside the repository', async () => {
