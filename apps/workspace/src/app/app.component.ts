@@ -89,6 +89,16 @@ interface CognitiveContribution {
   };
 }
 
+interface McpClient {
+  id: string;
+  label: string;
+  scopes: string[];
+  status: string;
+  createdAt: string;
+  expiresAt: string;
+  revokedAt: string | null;
+}
+
 interface WorkspaceMemory {
   id: string;
   summary: string;
@@ -171,6 +181,10 @@ export class AppComponent {
   readonly assignments = signal<Record<string, ChannelAssignment>>({});
   readonly availableModels = signal<Record<string, string[]>>({});
   readonly memories = signal<WorkspaceMemory[]>([]);
+  readonly mcpClients = signal<McpClient[]>([]);
+  readonly mcpClientLabel = signal('');
+  readonly newMcpToken = signal<string | null>(null);
+  readonly mcpFeedback = signal<string | null>(null);
   readonly contributions = signal<CognitiveContribution[]>([]);
 
   readonly providerType = signal<ProviderType>('nvidia');
@@ -340,10 +354,11 @@ export class AppComponent {
 
   async refreshWorkspace(): Promise<void> {
     try {
-      const [connectionBody, contributionBody, memoryBody] = await Promise.all([
+      const [connectionBody, contributionBody, memoryBody, mcpBody] = await Promise.all([
         this.apiRequest('/api/connections'),
         this.apiRequest('/api/contributions'),
         this.apiRequest('/api/memories'),
+        this.apiRequest('/api/mcp-credentials'),
       ]);
       const providers = Array.isArray(connectionBody['providers']) ? connectionBody['providers'] as ProviderConnection[] : [];
       const channels = Array.isArray(connectionBody['channels']) ? connectionBody['channels'] as CognitiveChannel[] : DEFAULT_COGNITIVE_CHANNELS;
@@ -355,8 +370,67 @@ export class AppComponent {
       this.assignments.set(assignments);
       this.contributions.set(Array.isArray(contributionBody['contributions']) ? contributionBody['contributions'] as CognitiveContribution[] : []);
       this.memories.set(Array.isArray(memoryBody['memories']) ? memoryBody['memories'] as WorkspaceMemory[] : []);
+      this.mcpClients.set(Array.isArray(mcpBody['clients']) ? mcpBody['clients'] as McpClient[] : []);
     } catch (error) {
       this.providerFeedback.set(error instanceof Error ? error.message : 'Workspace data could not be loaded.');
+    }
+  }
+
+  setMcpClientLabel(value: string): void {
+    this.mcpClientLabel.set(value);
+  }
+
+  async createMcpClient(): Promise<void> {
+    const label = this.mcpClientLabel().trim();
+    if (!label) {
+      this.mcpFeedback.set('Name the MCP client before creating a token.');
+      return;
+    }
+    this.mcpFeedback.set(null);
+    this.newMcpToken.set(null);
+    try {
+      const body = await this.apiRequest('/api/mcp-credentials', {
+        method: 'POST',
+        body: JSON.stringify({ label }),
+      });
+      const token = typeof body['token'] === 'string' ? body['token'] : '';
+      if (!token) throw new Error('The new client token was not returned.');
+      this.newMcpToken.set(token);
+      this.mcpClientLabel.set('');
+      const client = body['client'] as McpClient;
+      if (client?.id) this.mcpClients.update((items) => [client, ...items]);
+      this.mcpFeedback.set('Token created. Copy it now; it will not be shown again.');
+    } catch (error) {
+      this.mcpFeedback.set(error instanceof Error ? error.message : 'MCP token could not be created.');
+    }
+  }
+
+  async copyMcpToken(): Promise<void> {
+    const token = this.newMcpToken();
+    if (!token) return;
+    try {
+      await globalThis.navigator.clipboard.writeText(token);
+      this.mcpFeedback.set('MCP token copied. Store it securely in your MCP client.');
+    } catch {
+      this.mcpFeedback.set('Clipboard access was blocked. Select and copy the token manually.');
+    }
+  }
+
+  async revokeMcpClient(client: McpClient): Promise<void> {
+    if (client.status !== 'active') return;
+    if (!globalThis.confirm('Revoke MCP access for ' + client.label + '? Connected clients will stop authenticating.')) return;
+    try {
+      await this.apiRequest('/api/mcp-credentials', {
+        method: 'DELETE',
+        body: JSON.stringify({ clientId: client.id }),
+      });
+      this.mcpClients.update((items) => items.map((item) => item.id === client.id
+        ? { ...item, status: 'revoked', revokedAt: new Date().toISOString() }
+        : item));
+      this.mcpFeedback.set('MCP client access revoked.');
+      if (this.newMcpToken()) this.newMcpToken.set(null);
+    } catch (error) {
+      this.mcpFeedback.set(error instanceof Error ? error.message : 'MCP client could not be revoked.');
     }
   }
 
