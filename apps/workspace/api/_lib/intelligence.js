@@ -242,10 +242,17 @@ export function canonicalJson(value) {
   return JSON.stringify(value);
 }
 
+function cognitionSigningSecret() {
+  const value = process.env.WARRANTLINE_COGNITION_SIGNING_KEY;
+  if (typeof value !== "string" || value.length < 40) {
+    throw new Error("Hosted cognition record signing is not configured.");
+  }
+  return value;
+}
+
 export function signRecord(value) {
-  const secret = operatorSecret();
   const hash = createHash("sha256").update(canonicalJson(value)).digest("hex");
-  const signature = createHmac("sha256", secret).update("warrantline-record-v1:" + hash).digest("hex");
+  const signature = createHmac("sha256", cognitionSigningSecret()).update("warrantline-record-v1:" + hash).digest("hex");
   return { ...value, hash, signature };
 }
 
@@ -253,7 +260,7 @@ export function verifyRecord(value) {
   if (!value || typeof value !== "object" || typeof value.hash !== "string" || typeof value.signature !== "string") return false;
   const { hash, signature, ...unsigned } = value;
   const expectedHash = createHash("sha256").update(canonicalJson(unsigned)).digest("hex");
-  const expectedSignature = createHmac("sha256", operatorSecret()).update("warrantline-record-v1:" + expectedHash).digest("hex");
+  const expectedSignature = createHmac("sha256", cognitionSigningSecret()).update("warrantline-record-v1:" + expectedHash).digest("hex");
   return constantTimeEqual(hash, expectedHash) && constantTimeEqual(signature, expectedSignature);
 }
 
