@@ -426,7 +426,7 @@ async function callTool(name: string, args: unknown, repoRoot: string) {
 
 const MAX_MCP_RESPONSE_BYTES = 256 * 1024;
 
-function writeMessage(obj: unknown): void {
+function serializeMessage(obj: unknown): string {
   let serialized = JSON.stringify(obj) ?? 'null';
   if (Buffer.byteLength(serialized, 'utf8') + 1 > MAX_MCP_RESPONSE_BYTES) {
     if (isRecord(obj) && isRecord(obj.result) && Array.isArray(obj.result.content)) {
@@ -468,8 +468,9 @@ function writeMessage(obj: unknown): void {
       }) ?? 'null';
     }
   }
-  process.stdout.write(serialized + String.fromCharCode(10));
+  return serialized;
 }
+
 
 const MAX_MCP_LINE_BYTES = 1024 * 1024;
 const OVERSIZED_MCP_LINE = Buffer.concat([Buffer.from('__WRRNTLINE_OVERSIZED_LINE__', 'utf8'), Buffer.from([0x0a])]);
@@ -529,13 +530,33 @@ export async function runMcpServer(repoRoot: string): Promise<void> {
   process.stdin.pipe(boundedInput);
   const rl = readline.createInterface({ input: boundedInput, terminal: false });
   let toolQueue: Promise<void> = Promise.resolve();
+  let outputQueue: Promise<void> = Promise.resolve();
   let pending = 0;
   let closed = false;
+  let exitScheduled = false;
+
+  const sendMessage = (obj: unknown): Promise<void> => {
+    const line = serializeMessage(obj) + String.fromCharCode(10);
+    const nextOutput = outputQueue.then(async () => {
+      if (!process.stdout.write(line)) {
+        rl.pause();
+        await new Promise<void>(resolve => process.stdout.once('drain', resolve));
+        rl.resume();
+      }
+    });
+    outputQueue = nextOutput.catch(error => {
+      process.stderr.write('[Warrantline] MCP stdout write failed: ' + String((error as Error).message) + String.fromCharCode(10));
+    });
+    return outputQueue;
+  };
   let clientIdentity: McpClientIdentity | null = null;
   const loggedDenials = new Set<string>();
 
   const maybeExit = () => {
-    if (closed && pending === 0) process.exit(0);
+    if (closed && pending === 0 && !exitScheduled) {
+      exitScheduled = true;
+      void outputQueue.then(() => process.exit(0));
+    }
   };
 
   const enqueue = (id: number | string | null, work: () => Promise<void>) => {
@@ -543,7 +564,7 @@ export async function runMcpServer(repoRoot: string): Promise<void> {
       // Notifications have no response by JSON-RPC convention. Requests receive
       // a retryable overload error rather than extending the promise queue.
       if (id !== null) {
-        writeMessage({
+        sendMessage({
           jsonrpc: '2.0',
           id,
           error: { code: -32000, message: 'server busy: pending MCP request limit reached; retry later' },
@@ -554,7 +575,7 @@ export async function runMcpServer(repoRoot: string): Promise<void> {
     pending++;
     toolQueue = toolQueue
       .then(work)
-      .catch(err => writeMessage({
+      .catch(err => sendMessage({
         jsonrpc: '2.0',
         id,
         error: { code: -32603, message: `internal error: ${(err as Error).message}` },
@@ -590,11 +611,11 @@ export async function runMcpServer(repoRoot: string): Promise<void> {
     try {
       parsed = JSON.parse(trimmed);
     } catch {
-      writeMessage({ jsonrpc: '2.0', id: null, error: { code: -32700, message: 'Parse error' } });
+      void sendMessage({ jsonrpc: '2.0', id: null, error: { code: -32700, message: 'Parse error' } });
       return;
     }
     if (!isJsonRpcRequest(parsed)) {
-      writeMessage({ jsonrpc: '2.0', id: null, error: { code: -32600, message: 'Invalid Request' } });
+      void sendMessage({ jsonrpc: '2.0', id: null, error: { code: -32600, message: 'Invalid Request' } });
       return;
     }
     const req = parsed;
@@ -612,7 +633,7 @@ export async function runMcpServer(repoRoot: string): Promise<void> {
           }
           await recordMcpClientSeen(repoRoot, identity);
           clientIdentity = identity;
-          writeMessage({
+          sendMessage({
             jsonrpc: '2.0',
             id,
             result: {
@@ -628,7 +649,7 @@ export async function runMcpServer(repoRoot: string): Promise<void> {
       case 'notifications/cancelled':
         return;
       case 'ping':
-        writeMessage({ jsonrpc: '2.0', id, result: {} });
+        void sendMessage({ jsonrpc: '2.0', id, result: {} });
         return;
       case 'tools/list':
         enqueue(id, async () => {
@@ -638,14 +659,14 @@ export async function runMcpServer(repoRoot: string): Promise<void> {
             : { allowed: false as const, decision: { allowed: false, status: 'BLOCKED' as const, reason: supportedAdmissionPlatform ? 'MCP initialize with clientInfo is required' : 'MCP admission is unavailable on this platform; native operator approval and protected credential storage are not implemented' } };
           if (!guarded.allowed) {
             await auditDenial('tools/list', guarded.decision.reason);
-            writeMessage({
+            sendMessage({
               jsonrpc: '2.0',
               id,
               result: { tools: [], _meta: { wrrntline: { status: guarded.decision.status, reason: guarded.decision.reason } } },
             });
             return;
           }
-          writeMessage({ jsonrpc: '2.0', id, result: guarded.value });
+          await sendMessage({ jsonrpc: '2.0', id, result: guarded.value });
         });
         return;
       case 'tools/call': {
@@ -663,7 +684,7 @@ export async function runMcpServer(repoRoot: string): Promise<void> {
             : { allowed: false as const, decision: { allowed: false, status: 'BLOCKED' as const, reason: supportedAdmissionPlatform ? 'MCP initialize with clientInfo is required' : 'MCP admission is unavailable on this platform; native operator approval and protected credential storage are not implemented' } };
           if (!guarded.allowed) {
             await auditDenial('tools/call', guarded.decision.reason, name);
-            writeMessage({
+            sendMessage({
               jsonrpc: '2.0',
               id,
               result: {
@@ -676,13 +697,13 @@ export async function runMcpServer(repoRoot: string): Promise<void> {
           if (!READ_ONLY_TOOLS.has(name)) {
             await auditDenial('tools/call', 'tool is not in the fixed read-only allowlist', name);
           }
-          writeMessage({ jsonrpc: '2.0', id, result: guarded.value });
+          await sendMessage({ jsonrpc: '2.0', id, result: guarded.value });
         });
         return;
       }
       default:
         if (!isNotification) {
-          writeMessage({
+          sendMessage({
             jsonrpc: '2.0',
             id,
             error: { code: -32601, message: `method not found: ${req.method}` },
