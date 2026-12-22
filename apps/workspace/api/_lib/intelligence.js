@@ -1,5 +1,7 @@
 import { createCipheriv, createDecipheriv, createHash, createHmac, randomBytes, randomUUID, timingSafeEqual } from "node:crypto";
 import { isIP } from "node:net";
+import { lookup as dnsLookup } from "node:dns/promises";
+import { request as httpsRequest } from "node:https";
 import { get, list, put } from "@vercel/blob";
 
 const SESSION_COOKIE = "warrantline_session";
@@ -197,6 +199,120 @@ export function validatePublicProviderUrl(value) {
   }
   if (url.search || url.hash) throw new Error("Provider endpoint must not contain a query string or fragment.");
   return url;
+}
+
+
+function ipv4Number(address) {
+  const parts = address.split(".").map(Number);
+  if (parts.length !== 4 || parts.some((part) => !Number.isInteger(part) || part < 0 || part > 255)) return null;
+  return parts.reduce((value, part) => (value * 256 + part) >>> 0, 0) >>> 0;
+}
+
+function ipv4InCidr(address, network, prefix) {
+  const ip = ipv4Number(address);
+  const base = ipv4Number(network);
+  if (ip === null || base === null) return false;
+  const mask = prefix === 0 ? 0 : (0xffffffff << (32 - prefix)) >>> 0;
+  return (ip & mask) === (base & mask);
+}
+
+function ipv6Number(address) {
+  let value = address.toLowerCase().split("%")[0];
+  if (value.includes(".")) {
+    const lastColon = value.lastIndexOf(":");
+    const v4 = ipv4Number(value.slice(lastColon + 1));
+    if (v4 === null) return null;
+    value = value.slice(0, lastColon + 1) + ((v4 >>> 16) & 0xffff).toString(16) + ":" + (v4 & 0xffff).toString(16);
+  }
+  const halves = value.split("::");
+  if (halves.length > 2) return null;
+  const left = halves[0] ? halves[0].split(":") : [];
+  const right = halves.length === 2 && halves[1] ? halves[1].split(":") : [];
+  const missing = 8 - left.length - right.length;
+  if ((halves.length === 1 && missing !== 0) || (halves.length === 2 && missing < 1)) return null;
+  const groups = [...left, ...Array(missing).fill("0"), ...right];
+  if (groups.length !== 8 || groups.some((part) => !/^[0-9a-f]{1,4}$/.test(part))) return null;
+  return groups.reduce((result, part) => (result << 16n) | BigInt("0x" + part), 0n);
+}
+
+export function isPublicProviderAddress(address) {
+  const family = isIP(address);
+  if (family === 4) {
+    const blocked = [
+      ["0.0.0.0", 8], ["10.0.0.0", 8], ["100.64.0.0", 10], ["127.0.0.0", 8],
+      ["169.254.0.0", 16], ["172.16.0.0", 12], ["192.0.0.0", 24], ["192.0.2.0", 24],
+      ["192.88.99.0", 24], ["192.168.0.0", 16], ["198.18.0.0", 15], ["198.51.100.0", 24],
+      ["203.0.113.0", 24], ["224.0.0.0", 4], ["240.0.0.0", 4]
+    ];
+    return !blocked.some(([network, prefix]) => ipv4InCidr(address, network, prefix));
+  }
+  if (family === 6) {
+    const value = ipv6Number(address);
+    if (value === null) return false;
+    const globalUnicast = (value >> 125n) === 1n; // 2000::/3
+    const documentation = (value >> 96n) === 0x20010db8n; // 2001:db8::/32
+    return globalUnicast && !documentation;
+  }
+  return false;
+}
+
+async function resolvePublicProviderAddress(hostname) {
+  const addresses = await dnsLookup(hostname, { all: true, verbatim: true });
+  if (!Array.isArray(addresses) || addresses.length === 0 ||
+      addresses.some((entry) => !isPublicProviderAddress(entry.address))) {
+    throw new Error("Provider endpoint resolves to a private, reserved or otherwise non-public network address.");
+  }
+  // Pin the actual TLS connection to an address from this DNS answer. This
+  // prevents a second DNS lookup (and DNS-rebinding between validation/connect).
+  return addresses[0];
+}
+
+export async function requestProviderJson(endpoint, options = {}) {
+  const url = endpoint instanceof URL ? endpoint : new URL(endpoint);
+  const validated = validatePublicProviderUrl(url.toString());
+  const resolved = await resolvePublicProviderAddress(validated.hostname);
+  const timeoutMs = Number.isInteger(options.timeoutMs) ? Math.min(Math.max(options.timeoutMs, 1000), 60000) : 15000;
+  const maxBytes = Number.isInteger(options.maxBytes) ? Math.min(Math.max(options.maxBytes, 1024), 4 * 1024 * 1024) : 1024 * 1024;
+  return await new Promise((resolve, reject) => {
+    const request = httpsRequest({
+      protocol: "https:",
+      hostname: validated.hostname,
+      port: 443,
+      servername: validated.hostname,
+      path: validated.pathname + validated.search,
+      method: options.method || "GET",
+      headers: options.headers || { accept: "application/json" },
+      lookup: (_hostname, _lookupOptions, callback) => callback(null, resolved.address, resolved.family)
+    }, (response) => {
+      const chunks = [];
+      let size = 0;
+      response.on("data", (chunk) => {
+        size += chunk.length;
+        if (size > maxBytes) {
+          request.destroy(new Error("Provider response exceeded the allowed size."));
+          return;
+        }
+        chunks.push(chunk);
+      });
+      response.on("end", () => {
+        const status = response.statusCode || 502;
+        if (status < 200 || status >= 300) {
+          resolve({ ok: false, status, payload: null });
+          return;
+        }
+        try {
+          resolve({ ok: true, status, payload: JSON.parse(Buffer.concat(chunks).toString("utf8")) });
+        } catch {
+          reject(new Error("Provider returned invalid JSON."));
+        }
+      });
+      response.on("error", reject);
+    });
+    request.setTimeout(timeoutMs, () => request.destroy(new Error("Provider request timed out.")));
+    request.on("error", reject);
+    if (options.body !== undefined) request.write(options.body);
+    request.end();
+  });
 }
 
 export async function blobRead(pathname) {
