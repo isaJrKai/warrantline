@@ -48,6 +48,12 @@ describe('cognition CLI', () => {
     expect(correction.code, correction.stderr).toBe(0);
     expect(correction.stdout).toContain('Memory corrected');
     expect(correction.stdout).toContain('superseded');
+
+    const status = runTorchpass(['cognition', 'status'], repo);
+    expect(status.code, status.stderr).toBe(0);
+    expect(status.stdout).toContain('COGNITION STORE: INTEGRITY OK');
+    expect(status.stdout).toContain('episodic=2');
+
   });
 
   it('shows recent cognitive history without exposing hidden reasoning', async () => {
