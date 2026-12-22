@@ -175,6 +175,24 @@ describe('MCP client identity and admission', () => {
     expect(inventory.rows[0]?.status).toBe('UNVERIFIED');
   });
 
+  it.skipIf(process.platform === 'win32')('rolls back credentials and preserves the observation when a required launcher cannot be created', async () => {
+    const { repo, config, identity } = await fixture();
+    await recordMcpClientSeen(repo, identity);
+
+    await expect(enrollMcpClient(
+      repo,
+      identity.connectionId,
+      'Require launcher creation during enrollment',
+      { cliEntrypoint: path.join(config, 'missing-cli-entrypoint.js'), requireLauncher: true },
+    )).rejects.toThrow(/could not create the private MCP launcher/);
+
+    expect(await readMcpClientCredential(repo, identity)).toBeNull();
+    const inventory = await loadConnectionInventory(repo);
+    expect(inventory.rows).toHaveLength(1);
+    expect(inventory.rows[0]?.status).toBe('UNVERIFIED');
+    expect(inventory.integrityIssues).toEqual([]);
+  });
+
   it('does not append a revocation for a cache-only unverified observation', async () => {
     const { repo, identity } = await fixture();
     await recordMcpClientSeen(repo, identity);
