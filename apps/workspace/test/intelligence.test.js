@@ -11,6 +11,7 @@ import {
   hasWorkspaceSession,
   validatePublicProviderUrl,
   validateProviderInput,
+  isPublicProviderAddress,
   signRecord,
   verifyRecord,
   workspaceStoragePaths
@@ -84,6 +85,20 @@ test("provider endpoint validation rejects plaintext, local and IP-literal endpo
   assert.throws(() => validatePublicProviderUrl("https://127.0.0.1/v1"));
   assert.throws(() => validatePublicProviderUrl("https://169.254.169.254/latest"));
   assert.throws(() => validatePublicProviderUrl("https://example.com:8443/v1"));
+});
+
+test("provider DNS address screening rejects private, reserved and non-global ranges", () => {
+  for (const address of [
+    "10.0.0.8", "127.0.0.1", "169.254.169.254", "172.16.0.1",
+    "192.168.1.1", "100.64.0.1", "198.18.0.1", "224.0.0.1",
+    "::1", "::", "fc00::1", "fe80::1", "ff02::1", "2001:db8::1",
+    "::ffff:127.0.0.1"
+  ]) {
+    assert.equal(isPublicProviderAddress(address), false, address + " must be blocked");
+  }
+  for (const address of ["8.8.8.8", "1.1.1.1", "2606:4700:4700::1111"]) {
+    assert.equal(isPublicProviderAddress(address), true, address + " should be public");
+  }
 });
 
 test("NVIDIA is the default provider and generic compatible endpoints stay available", () => {
