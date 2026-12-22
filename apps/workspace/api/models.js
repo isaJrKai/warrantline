@@ -1,4 +1,4 @@
-import { getProvider, json, methodNotAllowed, readBody, requireSameOrigin, requireSession, validatePublicProviderUrl } from "./_lib/intelligence.js";
+import { getProvider, json, methodNotAllowed, readBody, requireSameOrigin, requireSession, validatePublicProviderUrl, requestProviderJson } from "./_lib/intelligence.js";
 
 export const config = { maxDuration: 20 };
 
@@ -12,17 +12,16 @@ export default async function handler(req, res) {
     const provider = await getProvider(String(body.providerId || ""));
     const base = validatePublicProviderUrl(provider.baseUrl);
     const endpoint = new URL(base.toString().replace(/\/$/, "") + "/models");
-    const response = await fetch(endpoint, {
+    const response = await requestProviderJson(endpoint, {
       method: "GET",
       headers: { authorization: "Bearer " + provider.apiKey, accept: "application/json" },
-      signal: AbortSignal.timeout(15000),
-      redirect: "error"
+      timeoutMs: 15000,
+      maxBytes: 1024 * 1024
     });
     if (!response.ok) {
-      const status = response.status;
-      return json(res, 502, { error: "Provider model discovery failed (HTTP " + status + "). Check the key and endpoint." });
+      return json(res, 502, { error: "Provider model discovery failed (HTTP " + response.status + "). Check the key and endpoint." });
     }
-    const payload = await response.json();
+    const payload = response.payload;
     const rawModels = Array.isArray(payload?.data) ? payload.data : Array.isArray(payload?.models) ? payload.models : [];
     const models = rawModels
       .map((item) => typeof item === "string" ? item : item?.id)
