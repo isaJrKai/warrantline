@@ -78,7 +78,7 @@ interface CognitiveContribution {
   occurredAt: string;
   goal: string;
   evidenceRefs: string[];
-  cognitiveEvents: CognitiveEventRecord[];
+  cognitiveEvents?: CognitiveEventRecord[];
   result: {
     summary: string;
     findings: string[];
