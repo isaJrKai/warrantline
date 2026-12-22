@@ -838,7 +838,7 @@ connections
     try {
       await assertOnBaseBranch(process.cwd(), 'main', { allowBranch: opts.allowBranch });
       await requireConnectionConfirmation('ENROLL', connectionId);
-      const result = await enrollMcpClient(process.cwd(), connectionId, opts.reason);
+      const result = await enrollMcpClient(process.cwd(), connectionId, opts.reason, { requireLauncher: true });
       console.log('Credential enrolled and stored in the owner-only local Warrantline configuration directory.');
       console.log('  Credential fingerprint: ' + result.credentialFingerprint);
       if (result.launcherPath) {
