@@ -5,7 +5,6 @@ project-memory/sessions/
 .baton/cache/
 .baton/cache/mcp-observations.json
 .baton/lock
-.baton/mcp-observations.json
 .baton/status.html
 # Build artifacts — should never be tracked
 node_modules/
