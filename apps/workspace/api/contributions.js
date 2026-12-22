@@ -1,4 +1,4 @@
-import { PATHS, blobRead, json, listPrivate, methodNotAllowed, requireSession, verifyRecord } from "./_lib/intelligence.js";
+import { PATHS, blobRead, json, listPrivate, methodNotAllowed, requireSession, verifyCognitiveEventLog, verifyRecord } from "./_lib/intelligence.js";
 
 export default async function handler(req, res) {
   if (!requireSession(req, res)) return;
@@ -10,7 +10,7 @@ export default async function handler(req, res) {
     for (const item of selected) {
       try {
         const record = await blobRead(item.pathname);
-        if (verifyRecord(record)) records.push(record);
+        if (verifyRecord(record) && verifyCognitiveEventLog(record?.cognitiveEvents)) records.push(record);
       } catch {
         // Invalid records are excluded, never presented as trusted contributions.
       }
