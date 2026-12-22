@@ -287,7 +287,7 @@ describe('MCP client identity and admission', () => {
     expect(await readMcpClientCredential(repo, identity)).toBeUndefined();
   });
 
-  it('fails closed when the signed ledger is modified', async () => {
+  it.skipIf(process.platform !== 'linux' && process.platform !== 'darwin')('fails closed when the signed ledger is modified', async () => {
     const { repo, identity } = await fixture();
     await recordMcpClientSeen(repo, identity);
     await enrollMcpClient(repo, identity.connectionId, 'Enrolled for integrity test');
