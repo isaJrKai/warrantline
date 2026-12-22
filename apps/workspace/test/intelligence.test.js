@@ -12,12 +12,25 @@ import {
   validatePublicProviderUrl,
   validateProviderInput,
   signRecord,
-  verifyRecord
+  verifyRecord,
+  workspaceStoragePaths
 } from "../api/_lib/intelligence.js";
 
 process.env.WARRANTLINE_CONSOLE_TOKEN = "workspace-test-operator-token-0123456789";
 process.env.WARRANTLINE_CONNECTIONS_ENCRYPTION_KEY = "unit-test-encryption-key-0123456789-abcdefghijklmnopqrstuvwxyz";
 process.env.WARRANTLINE_COGNITION_SIGNING_KEY = "unit-test-cognition-signing-key-0123456789-abcdefghijklmnopqrstuvwxyz";
+
+test("production, preview and development use isolated durable storage namespaces", () => {
+  const production = workspaceStoragePaths("production");
+  const preview = workspaceStoragePaths("preview");
+  const development = workspaceStoragePaths("development");
+
+  assert.equal(production.PROVIDER_PREFIX, "warrantline/providers/");
+  assert.equal(preview.PROVIDER_PREFIX, "warrantline/preview/providers/");
+  assert.equal(development.PROVIDER_PREFIX, "warrantline/development/providers/");
+  assert.notEqual(preview.MEMORY_PREFIX, production.MEMORY_PREFIX);
+  assert.notEqual(development.CONTRIBUTION_PREFIX, production.CONTRIBUTION_PREFIX);
+});
 
 test("cognitive event records form a verifiable per-run hash chain", () => {
   const events = buildCognitiveEventLog({
