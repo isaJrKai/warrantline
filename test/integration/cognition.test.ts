@@ -70,4 +70,35 @@ describe('cognition CLI', () => {
     expect(history.stdout).toContain('Reject an unsupported claim');
     expect(history.stdout).toContain('decision');
   });
+
+  it('ingests selected governance events into Mother cognition exactly once', async () => {
+    const repo = await freshRepo();
+    const registered = runTorchpass([
+      'child', 'register', 'Scratch', '--kind', 'procedural-learner',
+    ], repo);
+    expect(registered.code, registered.stderr).toBe(0);
+
+    const activated = runTorchpass([
+      'child', 'status', 'CH-0001', 'active', '--reason', 'Nursery checks passed',
+    ], repo);
+    expect(activated.code, activated.stderr).toBe(0);
+
+    const first = runTorchpass(['cognition', 'ingest'], repo);
+    expect(first.code, first.stderr).toBe(0);
+    expect(first.stdout).toContain('newly imported: 2');
+
+    const second = runTorchpass(['cognition', 'ingest'], repo);
+    expect(second.code, second.stderr).toBe(0);
+    expect(second.stdout).toContain('newly imported: 0');
+    expect(second.stdout).toContain('already imported: 2');
+
+    const history = runTorchpass(['cognition', 'history', '--agent', 'warrantline_mother'], repo);
+    expect(history.code, history.stderr).toBe(0);
+    expect(history.stdout).toContain('Child CH-0001 (procedural-learner) was registered');
+    expect(history.stdout).toContain('Child CH-0001 changed from registered to active');
+
+    const status = runTorchpass(['cognition', 'status'], repo);
+    expect(status.code, status.stderr).toBe(0);
+    expect(status.stdout).toContain('governance observations ingested: 2');
+  });
 });
