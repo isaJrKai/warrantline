@@ -36,6 +36,7 @@ async function retrieveWorkspaceMemories(query) {
   const terms = new Set(query.toLowerCase().match(/[a-z0-9_-]{3,}/g) || []);
   if (!terms.size) return [];
   const blobs = await listPrivate(PATHS.MEMORY_PREFIX, 100);
+  blobs.sort((a, b) => new Date(b.uploadedAt || 0) - new Date(a.uploadedAt || 0));
   const matches = [];
   for (const item of blobs.slice(0, 60)) {
     try {
