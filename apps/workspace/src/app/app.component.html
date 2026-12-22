@@ -378,7 +378,16 @@
                               }
                             </select>
                             <label [for]="'model-' + channel.id">Model ID</label>
-                            <input [id]="'model-' + channel.id" type="text" [value]="channelModelValue(channel.id)" (input)="setChannelModel(channel.id, $any($event.target).value)" placeholder="model identifier">
+                            @if (availableModels()[channelProviderValue(channel.id)]?.length) {
+                              <select [id]="'model-' + channel.id" [value]="channelModelValue(channel.id)" (change)="setChannelModel(channel.id, $any($event.target).value)">
+                                <option value="">Choose a discovered model</option>
+                                @for (model of availableModels()[channelProviderValue(channel.id)]; track model) {
+                                  <option [value]="model">{{ model }}</option>
+                                }
+                              </select>
+                            } @else {
+                              <input [id]="'model-' + channel.id" type="text" [value]="channelModelValue(channel.id)" (input)="setChannelModel(channel.id, $any($event.target).value)" placeholder="model identifier">
+                            }
                             <button class="secondary-button" type="button" [disabled]="channelBusyId() === channel.id" (click)="assignChannel(channel.id)">Save assignment</button>
                           </div>
                           @if (assignments()[channel.id]; as assignment) {
