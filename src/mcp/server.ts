@@ -528,7 +528,10 @@ class BoundedMcpInput extends Transform {
 
 export async function runMcpServer(repoRoot: string): Promise<void> {
   // The token is injected by the operator-enrolled launcher, never selected by peer clientInfo.
+  // Capture it for admission, then remove it from the environment before any
+  // read-only tool can spawn a subprocess that might inherit process.env.
   const launcherToken = process.env.WRRNTLINE_MCP_TOKEN;
+  delete process.env.WRRNTLINE_MCP_TOKEN;
   const boundedInput = new BoundedMcpInput();
   process.stdin.pipe(boundedInput);
   const rl = readline.createInterface({ input: boundedInput, terminal: false });
