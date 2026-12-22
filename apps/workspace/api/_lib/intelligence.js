@@ -332,7 +332,7 @@ export function buildCognitiveEventLog(input) {
       data: draft.data,
       previousHash
     };
-    const hash = createHash("sha256").update(JSON.stringify(unsigned)).digest("hex");
+    const hash = createHash("sha256").update(canonicalJson(unsigned)).digest("hex");
     const event = { ...unsigned, hash };
     previousHash = hash;
     return event;
@@ -346,7 +346,7 @@ export function verifyCognitiveEventLog(events) {
     const event = events[index];
     if (!event || event.sequence !== index + 1 || event.previousHash !== previousHash) return false;
     const { hash, ...unsigned } = event;
-    const expected = createHash("sha256").update(JSON.stringify(unsigned)).digest("hex");
+    const expected = createHash("sha256").update(canonicalJson(unsigned)).digest("hex");
     if (typeof hash !== "string" || hash !== expected) return false;
     previousHash = hash;
   }
