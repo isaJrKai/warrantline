@@ -26,8 +26,9 @@ async function authenticate(req) {
   if (!/^wlmcp_[A-Za-z0-9_-]{40,60}$/.test(token)) return null;
   const hash = hashMcpToken(token);
   const record = await blobRead(tokenPath(hash));
+  const expiresAt = Date.parse(record?.expiresAt);
   if (!verifyRecord(record) || record.status !== "active" || !Array.isArray(record.scopes) ||
-      !record.scopes.includes("workspace:read") || Date.parse(record.expiresAt) <= Date.now()) return null;
+      !record.scopes.includes("workspace:read") || !Number.isFinite(expiresAt) || expiresAt <= Date.now()) return null;
   return record;
 }
 
