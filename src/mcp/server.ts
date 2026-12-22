@@ -268,6 +268,7 @@ const TOOLS: ToolDef[] = [
         event.sequence + '  ' + event.occurred_at + '  ' + event.kind,
         'agent: ' + event.agent_id + '  session: ' + event.session_id,
         event.summary,
+        event.source_ledger_event_id ? 'source ledger event: ' + event.source_ledger_event_id : '',
         event.evidence_refs.length > 0 ? 'evidence: ' + event.evidence_refs.join(', ') : '',
         'event hash: ' + event.hash,
       ].filter(Boolean).join('\n')).join('\n\n');
