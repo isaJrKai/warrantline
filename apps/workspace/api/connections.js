@@ -96,8 +96,11 @@ export default async function handler(req, res) {
 
     if (body.action === "disconnect-provider") {
       const provider = await getProviderRecord(String(body.providerId || ""));
+      const { hash: priorHash, signature: priorSignature, ...providerData } = provider;
+      void priorHash;
+      void priorSignature;
       const disconnected = signRecord({
-        ...provider,
+        ...providerData,
         status: "disconnected",
         encryptedApiKey: "",
         keyHint: "",
