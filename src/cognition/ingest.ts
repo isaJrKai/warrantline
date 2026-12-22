@@ -33,7 +33,7 @@ function observationFor(event: LedgerEvent): CognitiveEventDraft | null {
       summary = 'Decision ' + event.decision + ' changed from ' + event.from + ' to ' + event.to + '.';
       break;
     case 'child_registered':
-      summary = 'Mother System child ' + event.child_id + ' (' + event.kind + ') was registered.';
+      summary = 'Child ' + event.child_id + ' (' + event.kind + ') was registered in the Mother System.';
       break;
     case 'child_status_changed':
       summary = 'Child ' + event.child_id + ' changed from ' + event.from + ' to ' + event.to + '.';
