@@ -8,7 +8,7 @@ import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { spawn, execSync } from 'node:child_process';
 
-import { cliRunner, cliRunnerArgv } from '../helpers.js';
+import { cliRunner, cliRunnerArgv, runTorchpass } from '../helpers.js';
 const CLI_DIR = path.resolve(fileURLToPath(new URL('.', import.meta.url)), '../..');
 
 interface McpResponse {
@@ -79,7 +79,7 @@ describe('Stage 5: wrrntline mcp (stdio JSON-RPC)', () => {
     const expectedReadOnly = [
       'list_tasks', 'get_task', 'status', 'stale', 'conflicts', 'doctor',
       'search_events', 'search_files', 'next_task', 'project_done', 'list_workers',
-      'lease_list', 'gate', 'growth_summary',
+      'lease_list', 'gate', 'growth_summary', 'cognition_status', 'cognition_history', 'cognition_recall',
     ];
     expect(names.sort()).toEqual([...expectedReadOnly].sort());
     expect(listed.every(t => t.annotations?.readOnlyHint === true)).toBe(true);
@@ -88,6 +88,53 @@ describe('Stage 5: wrrntline mcp (stdio JSON-RPC)', () => {
     }
   });
 
+  it('exposes cognitive status, history and recall through read-only MCP tools', async () => {
+    const remember = runTorchpass([
+      'cognition', 'remember', 'The Mother keeps durable episodic memories',
+      '--session', 'mcp-session-001',
+      '--evidence', 'test-evidence-001',
+    ], repoDir);
+    expect(remember.code, remember.stderr).toBe(0);
+
+    const trace = runTorchpass([
+      'cognition', 'trace', 'decision', 'Keep governance authority separate from cognition',
+      '--session', 'mcp-session-001',
+      '--evidence', 'architecture-decision-001',
+    ], repoDir);
+    expect(trace.code, trace.stderr).toBe(0);
+
+    const responses = await mcpExchange(repoDir, [
+      { jsonrpc: '2.0', id: 40, method: 'tools/call', params: { name: 'cognition_status', arguments: {} } },
+      { jsonrpc: '2.0', id: 41, method: 'tools/call', params: { name: 'cognition_history', arguments: { session_id: 'mcp-session-001' } } },
+      { jsonrpc: '2.0', id: 42, method: 'tools/call', params: { name: 'cognition_recall', arguments: { query: 'durable episodic memories' } } },
+    ]);
+    const byId = new Map(responses.map(response => [response.id, response]));
+    expect(byId.get(40)?.result?.content?.[0]?.text).toContain('events: 2');
+    expect(byId.get(40)?.result?.content?.[0]?.text).toContain('memories: 1 active / 1 total');
+    expect(byId.get(41)?.result?.content?.[0]?.text).toContain('Keep governance authority separate from cognition');
+    expect(byId.get(42)?.result?.content?.[0]?.text).toContain('The Mother keeps durable episodic memories');
+    for (const response of responses) {
+      expect(response.result?.isError).not.toBe(true);
+    }
+  });
+
+  it('doctor reports cognitive hash-chain corruption as an integrity error', async () => {
+    const remember = runTorchpass([
+      'cognition', 'remember', 'Original cognitive memory',
+      '--session', 'mcp-session-corruption',
+    ], repoDir);
+    expect(remember.code, remember.stderr).toBe(0);
+
+    const logPath = path.join(repoDir, 'project-memory', 'cognition', 'events.jsonl');
+    const original = await readFile(logPath, 'utf8');
+    await writeFile(logPath, original.replace('Original cognitive memory', 'Tampered cognitive memory'), 'utf8');
+
+    const [response] = await mcpExchange(repoDir, [
+      { jsonrpc: '2.0', id: 43, method: 'tools/call', params: { name: 'doctor', arguments: {} } },
+    ]);
+    expect(response.result?.content?.[0]?.text).toContain('E_COGNITION_INTEGRITY');
+    expect(response.result?.content?.[0]?.text).toContain('hash mismatch');
+  });
   it('rejects direct calls to former state-changing MCP tools', async () => {
     const responses = await mcpExchange(repoDir, [
       { jsonrpc: '2.0', id: 20, method: 'tools/call', params: { name: 'get_packet', arguments: { task_id: 'T-0001' } } },

@@ -285,11 +285,12 @@ describe('v1.3.0: torchpass mcp (lease/gate tools over stdio)', () => {
     const resp = JSON.parse(res.stdout.trim()) as { result: { tools: { name: string; annotations?: { readOnlyHint?: boolean } }[] } };
     const listed = resp.result.tools;
     const names = listed.map(t => t.name);
-    expect(names).toHaveLength(14);
+    expect(names).toHaveLength(17);
     expect(names).toEqual(expect.arrayContaining([
       'list_tasks', 'get_task', 'status', 'stale', 'conflicts', 'doctor',
       'search_events', 'search_files', 'next_task', 'project_done', 'list_workers',
       'lease_list', 'gate', 'growth_summary',
+      'cognition_status', 'cognition_history', 'cognition_recall',
     ]));
     expect(listed.every(t => t.annotations?.readOnlyHint === true)).toBe(true);
     for (const name of ['get_packet', 'lease_take', 'lease_release', 'verify']) {

@@ -67,7 +67,7 @@ Warrantline never merges. Accept records the verdict; merge through your normal 
 | `wrrntline decide` / `decide accept\|reject` | Record architectural decisions with `areas` (globs) |
 | `wrrntline task new\|ready\|list\|show\|lint\|block\|unblock\|unlock` | Task lifecycle; `ready` locks with hash; `lint` shows check strength; `new --allow-protected` lets the task change test files |
 | `wrrntline child register/list/show/status/capability` | Experimental child identity, lifecycle and evidence-backed capability registry |
-| `wrrntline cognition trace/remember/recall/correct/history` | Phase 0 cognitive event stream, persistent memory, deterministic retrieval and versioned corrections |
+| `wrrntline cognition ingest/status/trace/remember/recall/correct/history` | Governance observation ingestion, cognitive event integrity, persistent memory and versioned corrections |
 | `wrrntline packet <T-id>` | Compile the worker brief under a token budget |
 | `wrrntline report check <path>` | Validate a closeout report against the real diff |
 | `wrrntline verify <T-id>` | Run all checks in a detached worktree; verdict table with check strength |
@@ -76,7 +76,7 @@ Warrantline never merges. Accept records the verdict; merge through your normal 
 | `wrrntline conflicts` | Decision and claim conflicts (`--ack` / `--unack`) |
 | `wrrntline status` | Summary; `--html` single-file page; `--ci` Markdown table for PR comments |
 | `wrrntline dashboard` | Generate a responsive, read-only control-centre snapshot at `.baton/dashboard.html` (`--out <path>` to choose another location) |
-| `wrrntline doctor` | Structural integrity: ledger, hash chain, Ed25519 signatures, duplicates and orphan worktrees. `--fix` repairs unsigned legacy ledger ID collisions; signed history is never rewritten |
+| `wrrntline doctor` | Structural integrity: governance ledger, signatures, child/lineage history, cognitive hash chain, memory supersession, duplicates and orphan worktrees. `--fix` never rewrites signed or cognitive history |
 | `wrrntline ledger keygen / trust / export-public / verify` | Generate a local Ed25519 signer, import/export trusted public keys, and verify signed events |
 | `wrrntline log` | Ledger history |
 | `wrrntline search <query>` | v1.3: BM25 retrieval over repo files (`--top`, `--glob`, `--json`). Without a query: filtered ledger search (`--task`, `--type`, `--last`, `--limit`, `--offset`) |
