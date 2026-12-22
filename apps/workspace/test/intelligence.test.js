@@ -14,6 +14,7 @@ import {
 
 process.env.WARRANTLINE_CONSOLE_TOKEN = "workspace-test-operator-token-0123456789";
 process.env.WARRANTLINE_CONNECTIONS_ENCRYPTION_KEY = "unit-test-encryption-key-0123456789-abcdefghijklmnopqrstuvwxyz";
+process.env.WARRANTLINE_COGNITION_SIGNING_KEY = "unit-test-cognition-signing-key-0123456789-abcdefghijklmnopqrstuvwxyz";
 
 test("provider API credentials round-trip through authenticated encryption", () => {
   const secret = "nvidia-test-api-key-0123456789";
@@ -56,4 +57,9 @@ test("contribution and memory records carry a verifiable application signature",
   const record = signRecord({ id: "record-1", kind: "model_contribution", summary: "A bounded proposal." });
   assert.equal(verifyRecord(record), true);
   assert.equal(verifyRecord({ ...record, summary: "Tampered." }), false);
+
+  const priorOperatorSecret = process.env.WARRANTLINE_CONSOLE_TOKEN;
+  process.env.WARRANTLINE_CONSOLE_TOKEN = "rotated-operator-token-0123456789";
+  assert.equal(verifyRecord(record), true, "record verification must not depend on operator session rotation");
+  process.env.WARRANTLINE_CONSOLE_TOKEN = priorOperatorSecret;
 });
