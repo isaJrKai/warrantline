@@ -2,6 +2,8 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import {
   COGNITIVE_CHANNELS,
+  buildCognitiveEventLog,
+  verifyCognitiveEventLog,
   containsLikelySecret,
   encryptSecret,
   decryptSecret,
@@ -16,6 +18,32 @@ import {
 process.env.WARRANTLINE_CONSOLE_TOKEN = "workspace-test-operator-token-0123456789";
 process.env.WARRANTLINE_CONNECTIONS_ENCRYPTION_KEY = "unit-test-encryption-key-0123456789-abcdefghijklmnopqrstuvwxyz";
 process.env.WARRANTLINE_COGNITION_SIGNING_KEY = "unit-test-cognition-signing-key-0123456789-abcdefghijklmnopqrstuvwxyz";
+
+test("cognitive event records form a verifiable per-run hash chain", () => {
+  const events = buildCognitiveEventLog({
+    sessionId: "123e4567-e89b-42d3-a456-426614174000",
+    channelId: "research",
+    channelLabel: "Research",
+    providerType: "nvidia",
+    modelId: "open-model",
+    inputFingerprint: "a".repeat(64),
+    responseFingerprint: "b".repeat(64),
+    evidenceRefs: ["document:brief.md"],
+    retrievedMemoryIds: ["memory-1"],
+    evidenceAssessment: "Two source references were supplied.",
+    confidence: 0.8,
+    suggestedMemoryCount: 1
+  });
+
+  assert.equal(events.length, 7);
+  assert.equal(events[0].previousHash, "");
+  assert.equal(events[1].previousHash, events[0].hash);
+  assert.equal(events[6].previousHash, events[5].hash);
+  assert.equal(verifyCognitiveEventLog(events), true);
+  const tampered = events.map((event) => ({ ...event }));
+  tampered[2].summary = "A changed action.";
+  assert.equal(verifyCognitiveEventLog(tampered), false);
+});
 
 test("model contribution input rejects common credential formats", () => {
   assert.equal(containsLikelySecret("Analyse this design proposal."), false);
