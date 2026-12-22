@@ -13,7 +13,7 @@ function modernRequest(method, params = {}) {
     jsonrpc: "2.0",
     id: 1,
     method,
-    params: { ...params, _meta: modernMeta }
+    params: { ...params, _meta: { ...modernMeta } }
   };
 }
 
