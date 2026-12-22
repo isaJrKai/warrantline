@@ -742,7 +742,7 @@ export async function enrollMcpClient(
   repoRoot: string,
   connectionId: string,
   reason: string,
-  options: { cliEntrypoint?: string } = {},
+  options: { cliEntrypoint?: string; requireLauncher?: boolean } = {},
 ): Promise<{ credentialFingerprint: string; launcherPath?: string }> {
   if (!await hasActiveLedgerKey()) throw new Error('a trusted Ed25519 ledger key is required; run: wrrntline ledger keygen');
   if (reason.trim().length < 8 || reason.length > 500) throw new Error('reason must be 8..500 characters');
@@ -774,6 +774,9 @@ export async function enrollMcpClient(
       // write fails, remove it. No plaintext credential is returned to callers.
       await saveMcpClientCredential(repoRoot, row.connectionId, token);
       launcherPath = await createMcpClientLauncher(repoRoot, row.connectionId, options.cliEntrypoint);
+      if (options.requireLauncher && process.platform !== 'win32' && !launcherPath) {
+        throw new Error('could not create the private MCP launcher; use the installed Warrantline CLI or build the CLI before enrolling');
+      }
       if (!hasSignedObservation) {
         await appendConnectionEventUnlocked(repoRoot, {
           type: 'connection_seen',
