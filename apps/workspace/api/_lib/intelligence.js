@@ -206,7 +206,7 @@ export async function blobWrite(pathname, value, allowOverwrite = true) {
 }
 
 export async function listPrivate(prefix, limit = 100) {
-  const result = await list({ prefix, limit, access: "private" });
+  const result = await list({ prefix, limit });
   return Array.isArray(result.blobs) ? result.blobs : [];
 }
 
