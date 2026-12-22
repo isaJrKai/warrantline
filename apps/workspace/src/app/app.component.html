@@ -521,10 +521,66 @@
               </div>
             }
             @case ('settings') {
-              <div class="large-empty-icon" aria-hidden="true">05</div>
-              <h2>Workspace security</h2>
-              <p>Provider keys are encrypted server-side in private storage. Operator sessions use signed, HttpOnly, same-site cookies. Model contributions are proposals; human approval is required before workspace memory is written.</p>
-              <button class="secondary-button" type="button" (click)="signOutWorkspace()">End operator session</button>
+              <div class="settings-workspace">
+                <article class="surface mcp-setup">
+                  <div class="eyebrow">Remote Model Context Protocol</div>
+                  <h2>Connect an external AI client</h2>
+                  <p>Issue a separate, revocable, read-only token for MCP clients. It can inspect hosted workspace channels, contribution proposals and accepted memories. It cannot execute repository operations or change Warrantline authority.</p>
+                  <form class="mcp-token-form" (submit)="$event.preventDefault(); createMcpClient()">
+                    <label for="mcp-client-label">Client name</label>
+                    <input id="mcp-client-label" type="text" maxlength="80" [value]="mcpClientLabel()" (input)="setMcpClientLabel($any($event.target).value)" placeholder="For example: Desktop assistant">
+                    <button class="primary-button" type="submit">Create read-only MCP token</button>
+                  </form>
+                  @if (newMcpToken()) {
+                    <div class="mcp-token-once">
+                      <strong>Copy this token now. It is shown only once.</strong>
+                      <code>{{ newMcpToken() }}</code>
+                      <button class="secondary-button" type="button" (click)="copyMcpToken()">Copy token</button>
+                    </div>
+                  }
+                  <div class="mcp-client-connection">
+                    <strong>Streamable HTTP endpoint</strong>
+                    <code>https://warrantline-lab.vercel.app/api/mcp</code>
+                    <p>Configure your MCP client with the endpoint URL and an Authorization header containing <code>Bearer YOUR_TOKEN</code>.</p>
+                    <pre>{
+  "mcpServers": {
+    "warrantline": {
+      "url": "https://warrantline-lab.vercel.app/api/mcp",
+      "headers": {
+        "Authorization": "Bearer YOUR_TOKEN"
+      }
+    }
+  }
+}</pre>
+                  </div>
+                  @if (mcpClients().length) {
+                    <div class="mcp-client-list">
+                      <strong>Issued MCP clients</strong>
+                      @for (client of mcpClients(); track client.id) {
+                        <div class="mcp-client-row">
+                          <div>
+                            <strong>{{ client.label }}</strong>
+                            <span>{{ client.status }} · expires {{ client.expiresAt | date:'mediumDate' }}</span>
+                          </div>
+                          @if (client.status === 'active') {
+                            <button class="text-button danger-text" type="button" (click)="revokeMcpClient(client)">Revoke</button>
+                          }
+                        </div>
+                      }
+                    </div>
+                  }
+                  @if (mcpFeedback()) {
+                    <p class="form-feedback" role="status">{{ mcpFeedback() }}</p>
+                  }
+                </article>
+                <article class="surface mcp-security-note">
+                  <div class="eyebrow">Workspace security</div>
+                  <h2>Credentials stay separate</h2>
+                  <p>Provider keys are encrypted server-side in private storage. Operator sessions use signed, HttpOnly, same-site cookies. MCP credentials are independent, hashed before storage, scoped to read-only access and expire after 90 days.</p>
+                  <p>Model contributions remain proposals. Human approval is required before a memory suggestion is stored. Local Warrantline remains the authority for repository governance and verification.</p>
+                  <button class="secondary-button" type="button" (click)="signOutWorkspace()">End operator session</button>
+                </article>
+              </div>
             }
           }
         </section>
