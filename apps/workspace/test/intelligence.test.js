@@ -48,6 +48,9 @@ test("cognitive event records form a verifiable per-run hash chain", () => {
 test("model contribution input rejects common credential formats", () => {
   assert.equal(containsLikelySecret("Analyse this design proposal."), false);
   assert.equal(containsLikelySecret("OPENAI_API_KEY=sk-abcdefghijklmnopqrstuvwxyz0123456789"), true);
+  assert.equal(containsLikelySecret("NVIDIA_API_KEY=nvapi-abcdefghijklmnopqrstuvwxyz0123456789"), true);
+  assert.equal(containsLikelySecret("HF_TOKEN=hf_abcdefghijklmnopqrstuvwxyz0123456789"), true);
+  assert.equal(containsLikelySecret("eyJhbGciOiJIUzI1NiJ9.eyJzdWIiOiIxMjM0NTY3ODkwIn0.signaturepayload123456"), true);
   assert.equal(containsLikelySecret("Authorization: Bearer abcdefghijklmnopqrstuvwxyz012345"), true);
   assert.equal(containsLikelySecret("postgresql://alice:supersecretpassword@db.example.com/app"), true);
   assert.equal(containsLikelySecret("-----BEGIN PRIVATE KEY-----"), true);
