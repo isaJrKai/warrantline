@@ -3,6 +3,8 @@
 // v1.1.1: 14 P0 changes applied.
 
 import { Command } from 'commander';
+import { spawnSync } from 'node:child_process';
+import { createInterface } from 'node:readline/promises';
 import { mkdir, readFile, rm, writeFile } from 'node:fs/promises';
 import path from 'node:path';
 import { WARRANTLINE_VERSION } from './version.js';
@@ -31,6 +33,7 @@ import { workers, formatWorkersOutput } from './commands/workers.js';
 import { leaseTake, leaseRelease, leaseList, formatLeaseTable } from './commands/lease.js';
 import { gate, formatGateOutput, gateInit } from './commands/gate.js';
 import { runMcpServer } from './mcp/server.js';
+import { approveMcpConnection, enrollMcpClient, formatConnectionInventory, loadConnectionInventory, revokeMcpConnection } from './commands/connections.js';
 import { harnessEnable, harnessInit, loadHarnessReport, harnessClean, formatBuildResult, harnessVerify, harnessParityStatus, formatVerifyOutcome, formatParityStatus, configuredTargets } from './commands/harness.js';
 import { requireHarnessEnabled } from './harness/flag.js';
 import { formatHarnessReport } from './harness/report.js';
@@ -737,6 +740,161 @@ program
     } catch (err) {
       const e = err as Error & { exitCode?: number };
       console.error(`ERROR search: ${e.message}`);
+      process.exit(e.exitCode ?? 1);
+    }
+  });
+
+// wrrntline connections — local operator-only MCP admission controls.
+const connections = program.command('connections').description('inspect and control admitted MCP clients');
+
+function requireFreshOperatorAuthentication(): void {
+  // Resolve the OS-owned sudo executable through a fixed system path; never PATH.
+  const sudoPath = '/usr/bin/sudo';
+  if (process.platform !== 'linux' && process.platform !== 'darwin') {
+    throw new Error('operator authentication is not implemented for this platform; no connection authority change was made');
+  }
+  if (typeof process.getuid !== 'function' || process.getuid() === 0) {
+    throw new Error('refusing connection authority changes from a root session; authenticate as a non-root operator');
+  }
+
+  const invalidate = spawnSync(sudoPath, ['-k'], {
+    stdio: 'ignore', shell: false, timeout: 5_000, windowsHide: true,
+  });
+  if (invalidate.error || invalidate.status !== 0) {
+    throw new Error('could not invalidate cached sudo credentials; connection authority change refused');
+  }
+
+  const passwordless = spawnSync(sudoPath, ['-n', '-v'], {
+    stdio: 'ignore', shell: false, timeout: 5_000, windowsHide: true,
+  });
+  if (passwordless.status === 0) {
+    throw new Error('passwordless sudo is not accepted for connection authority changes; configure password-required operator authentication');
+  }
+
+  const authenticate = spawnSync(sudoPath, ['-v'], {
+    stdio: 'inherit', shell: false, timeout: 120_000, windowsHide: true,
+  });
+  if (authenticate.error || authenticate.status !== 0) {
+    throw new Error('fresh OS operator authentication failed; no connection authority change was made');
+  }
+
+  const clearTimestamp = spawnSync(sudoPath, ['-k'], {
+    stdio: 'ignore', shell: false, timeout: 5_000, windowsHide: true,
+  });
+  if (clearTimestamp.error || clearTimestamp.status !== 0) {
+    throw new Error('fresh authentication succeeded but its sudo timestamp could not be cleared; no connection authority change was made');
+  }
+}
+
+async function requireConnectionConfirmation(
+  action: 'ENROLL' | 'APPROVE' | 'REVOKE',
+  connectionId: string,
+  confirmationSuffix?: string,
+): Promise<void> {
+  if (process.platform !== 'linux' && process.platform !== 'darwin') {
+    throw new Error('operator authentication is not implemented for this platform; no connection authority change was made');
+  }
+  if (!process.stdin.isTTY || !process.stdout.isTTY) {
+    throw new Error('this authority-changing action requires an interactive local terminal; no non-interactive approval is available');
+  }
+  if (!/^mcp_[a-f0-9]{64}$/.test(connectionId)) throw new Error('invalid MCP connection ID');
+  if (confirmationSuffix !== undefined && !/^[a-f0-9]{16}$/.test(confirmationSuffix)) {
+    throw new Error('invalid credential confirmation fingerprint');
+  }
+
+  requireFreshOperatorAuthentication();
+  const rl = createInterface({ input: process.stdin, output: process.stdout });
+  try {
+    const required = [action, connectionId, confirmationSuffix].filter(Boolean).join(' ');
+    const answer = await rl.question(`Type exactly "${required}" to continue: `);
+    if (answer !== required) throw new Error('confirmation did not match; no change was made');
+  } finally {
+    rl.close();
+  }
+}
+
+connections
+  .command('list')
+  .description('list observed MCP clients, trust status, fingerprints and integrity warnings')
+  .option('--json', 'machine-readable inventory')
+  .action(async (opts: { json?: boolean }) => {
+    try {
+      const inventory = await loadConnectionInventory(process.cwd());
+      if (opts.json) console.log(JSON.stringify(inventory, null, 2));
+      else console.log(formatConnectionInventory(inventory));
+      if (inventory.integrityIssues.length > 0) process.exit(7);
+    } catch (err) {
+      console.error('ERROR connections list: ' + (err as Error).message);
+      process.exit(7);
+    }
+  });
+
+connections
+  .command('enroll <connection-id>')
+  .description('create a one-time MCP client credential and private launcher; requires local signing key and operator confirmation')
+  .requiredOption('--reason <reason>', 'why this exact MCP client is being enrolled')
+  .option('--allow-branch', 'allow this authority change away from main')
+  .action(async (connectionId: string, opts: { reason: string; allowBranch?: boolean }) => {
+    try {
+      await assertOnBaseBranch(process.cwd(), 'main', { allowBranch: opts.allowBranch });
+      await requireConnectionConfirmation('ENROLL', connectionId);
+      const result = await enrollMcpClient(process.cwd(), connectionId, opts.reason);
+      console.log('Credential enrolled and stored in the owner-only local Warrantline configuration directory.');
+      console.log('  Credential fingerprint: ' + result.credentialFingerprint);
+      if (result.launcherPath) {
+        console.log('  MCP server command: ' + result.launcherPath);
+        console.log('Configure the MCP host to execute this exact command with no arguments, using the repository as its working directory.');
+      } else {
+        console.log('No installed CLI launcher could be resolved. Re-run enrollment through the installed wrrntline command.');
+      }
+      console.log('The plaintext credential is never displayed or written to project files.');
+    } catch (err) {
+      const e = err as Error & { exitCode?: number };
+      console.error('ERROR connections enroll: ' + e.message);
+      process.exit(e.exitCode ?? 1);
+    }
+  });
+
+connections
+  .command('approve <connection-id>')
+  .description('approve only the fixed MCP read-only tool set for a bounded period')
+  .requiredOption('--reason <reason>', 'why this exact MCP client needs read-only access')
+  .option('--ttl-hours <hours>', 'approval lifetime, integer 1..24 (default 8)', '8')
+  .option('--allow-branch', 'allow this authority change away from main')
+  .action(async (connectionId: string, opts: { reason: string; ttlHours: string; allowBranch?: boolean }) => {
+    try {
+      await assertOnBaseBranch(process.cwd(), 'main', { allowBranch: opts.allowBranch });
+      const inventory = await loadConnectionInventory(process.cwd());
+      const row = inventory.rows.find(item => item.connectionId === connectionId);
+      if (!row?.credentialFingerprint || row.status === 'SUSPICIOUS' || row.status === 'REVOKED') {
+        throw new Error('connection must be non-suspicious and credential-enrolled before approval');
+      }
+      const fingerprint = row.credentialFingerprint;
+      await requireConnectionConfirmation('APPROVE', connectionId, fingerprint.slice(0, 16));
+      const ttlHours = Number(opts.ttlHours);
+      const result = await approveMcpConnection(process.cwd(), connectionId, opts.reason, ttlHours, fingerprint);
+      console.log(`MCP read-only approval active for ${connectionId} until ${result.expiresAt}`);
+    } catch (err) {
+      const e = err as Error & { exitCode?: number };
+      console.error('ERROR connections approve: ' + e.message);
+      process.exit(e.exitCode ?? 1);
+    }
+  });
+
+connections
+  .command('revoke <connection-id>')
+  .description('revoke an MCP client immediately')
+  .requiredOption('--reason <reason>', 'why this MCP client is being revoked')
+  .option('--allow-branch', 'allow this authority change away from main')
+  .action(async (connectionId: string, opts: { reason: string; allowBranch?: boolean }) => {
+    try {
+      await assertOnBaseBranch(process.cwd(), 'main', { allowBranch: opts.allowBranch });
+      await requireConnectionConfirmation('REVOKE', connectionId);
+      await revokeMcpConnection(process.cwd(), connectionId, opts.reason);
+      console.log(`MCP connection revoked: ${connectionId}`);
+    } catch (err) {
+      const e = err as Error & { exitCode?: number };
+      console.error('ERROR connections revoke: ' + e.message);
       process.exit(e.exitCode ?? 1);
     }
   });
