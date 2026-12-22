@@ -50,6 +50,29 @@ All routes other than the health endpoint require an authenticated workspace ses
 
 Provider endpoints must use public HTTPS hostnames on the standard port. Local, IP-literal and plaintext HTTP targets are rejected. No provider endpoint receives Warrantline signing keys, governance authority, arbitrary tools or a repository execution interface.
 
+## Remote MCP endpoint
+
+The hosted workspace exposes a separate authenticated, read-only Streamable HTTP MCP endpoint at `POST /api/mcp`. The Settings screen can issue and revoke independent client tokens. Tokens are generated with cryptographic randomness, stored only as SHA-256 digests in private Blob records authenticated by the workspace HMAC key, scoped to `workspace:read`, and expire after 90 days. A token is displayed once at issuance. Revocation takes effect on the next request.
+
+The endpoint implements the MCP JSON-RPC initialize, ping, tools/list and tools/call methods using the Streamable HTTP JSON response form (protocol versions `2025-11-25` and `2025-03-26`). It validates any supplied Origin header and requires an Authorization bearer token. Its read-only tools expose hosted workspace status, cognitive channel assignments, integrity-verified contribution proposals, individual contribution event summaries and human-accepted memories. It does not expose provider API keys, local filesystem access, arbitrary repository tools, write operations or governance authority. GET is intentionally not offered.
+
+Example client configuration:
+
+```json
+{
+  "mcpServers": {
+    "warrantline": {
+      "url": "https://warrantline-lab.vercel.app/api/mcp",
+      "headers": {
+        "Authorization": "Bearer YOUR_TOKEN"
+      }
+    }
+  }
+}
+```
+
+The hosted MCP surface is intentionally distinct from the local stdio MCP server. It reads the hosted workspace store only; it does not proxy or impersonate the local repository MCP tools. Do not use the shared operator login token as an MCP credential.
+
 ## Required Vercel configuration
 
 The production project needs:
