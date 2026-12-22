@@ -1,4 +1,4 @@
-import { describe, it, expect, afterEach } from 'vitest';
+import { describe, it, expect, afterEach, vi } from 'vitest';
 import { mkdtemp, mkdir, readFile, readdir, rm, stat, symlink, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
@@ -9,6 +9,7 @@ import {
   identifyMcpClient,
   loadConnectionInventory,
   mcpClientAdmission,
+  withMcpClientAdmission,
   readMcpClientCredential,
   recordMcpClientSeen,
   recordMcpClientDenied,
@@ -154,6 +155,88 @@ describe('MCP client identity and admission', () => {
       second.credentialFingerprint,
     );
     expect((await loadConnectionInventory(repo)).rows[0]?.status).toBe('APPROVED');
+  });
+
+  it('preserves an unverified observation when credential enrollment fails', async () => {
+    const { repo, config, identity } = await fixture();
+    await recordMcpClientSeen(repo, identity);
+
+    process.env.WRRNTLINE_CONFIG_DIR = path.join(repo, '.baton', 'operator-config');
+    await expect(enrollMcpClient(
+      repo,
+      identity.connectionId,
+      'Enrollment deliberately blocked by repository-local credential storage',
+    )).rejects.toThrow(/outside the repository/);
+    process.env.WRRNTLINE_CONFIG_DIR = config;
+
+    const inventory = await loadConnectionInventory(repo);
+    expect(inventory.integrityIssues).toEqual([]);
+    expect(inventory.rows).toHaveLength(1);
+    expect(inventory.rows[0]?.status).toBe('UNVERIFIED');
+  });
+
+  it('does not append a revocation for a cache-only unverified observation', async () => {
+    const { repo, identity } = await fixture();
+    await recordMcpClientSeen(repo, identity);
+
+    await expect(revokeMcpConnection(
+      repo,
+      identity.connectionId,
+      'Attempted revoke of an observation without a signed enrollment',
+    )).rejects.toThrow(/credential-enrolled/);
+
+    const inventory = await loadConnectionInventory(repo);
+    expect(inventory.rows[0]?.status).toBe('UNVERIFIED');
+    const ledger = await readFile(path.join(repo, 'project-memory/ledger.jsonl'), 'utf8');
+    expect(ledger).not.toContain('"type":"connection_revoked"');
+  });
+
+  it('refreshes denial observations after the cache rate limit interval', async () => {
+    const { repo, identity } = await fixture();
+    await recordMcpClientSeen(repo, identity);
+    await recordMcpClientDenied(repo, identity, 'tools/call', 'first denial');
+    const first = (await loadConnectionInventory(repo)).rows[0]?.lastDeniedAt;
+    expect(first).toBeTruthy();
+
+    const mockNow = vi.spyOn(Date, 'now').mockReturnValue(Date.parse(first!) + 31_000);
+    try {
+      await recordMcpClientDenied(repo, identity, 'tools/call', 'refreshed denial');
+    } finally {
+      mockNow.mockRestore();
+    }
+
+    const refreshed = (await loadConnectionInventory(repo)).rows[0];
+    expect(refreshed?.lastDenialReason).toBe('refreshed denial');
+    expect(refreshed?.lastDeniedAt).not.toBe(first);
+  });
+
+  it('rechecks approval expiry after ledger verification and before starting a protected operation', async () => {
+    const { repo, identity } = await fixture();
+    await recordMcpClientSeen(repo, identity);
+    const enrollment = await enrollMcpClient(repo, identity.connectionId, 'Enroll client for approval expiry test');
+    const approval = await approveMcpConnection(repo, identity.connectionId, 'Approve client for bounded expiry test', 1);
+    const expiry = Date.parse(approval.expiresAt);
+    const token = await readMcpClientCredential(repo, identity);
+    expect(token).toBeTruthy();
+
+    let actionStarted = false;
+    let clockCalls = 0;
+    const clock = vi.spyOn(Date, 'now').mockImplementation(() => {
+      clockCalls += 1;
+      return clockCalls === 1 ? expiry - 1 : expiry + 1;
+    });
+    try {
+      const result = await withMcpClientAdmission(repo, identity, token, async () => {
+        actionStarted = true;
+        return 'operation ran';
+      });
+      expect(result.allowed).toBe(false);
+      if (!result.allowed) expect(result.decision.status).toBe('EXPIRED');
+    } finally {
+      clock.mockRestore();
+    }
+    expect(actionStarted).toBe(false);
+    expect(enrollment.credentialFingerprint).toBeTruthy();
   });
 
   it('does not accept MCP control records signed by a trusted but non-active collaborator key', async () => {
