@@ -67,6 +67,9 @@ export function inspectMcpRequestProtocol(req, message) {
     return { ok: true, modern: true, protocolVersion: MODERN_PROTOCOL };
   }
 
+  if (bodyVersion !== undefined && (headerVersion === undefined || headerVersion !== bodyVersion)) {
+    return protocolFailure(id, 400, -32020, "MCP-Protocol-Version must match _meta.io.modelcontextprotocol/protocolVersion.");
+  }
   if (headerVersion && !LEGACY_PROTOCOLS.includes(headerVersion)) {
     return protocolFailure(id, 400, -32022, "Unsupported MCP protocol version.", { supportedVersions: SUPPORTED_PROTOCOLS });
   }
@@ -109,7 +112,7 @@ async function authenticate(req) {
   const hash = hashMcpToken(token);
   const record = await blobRead(tokenPath(hash));
   const expiresAt = Date.parse(record?.expiresAt);
-  if (!verifyRecord(record) || record.status !== "active" || !Array.isArray(record.scopes) ||
+  if (!verifyRecord(record) || record.tokenHash !== hash || record.status !== "active" || !Array.isArray(record.scopes) ||
       !record.scopes.includes("workspace:read") || !Number.isFinite(expiresAt) || expiresAt <= Date.now()) return null;
   return record;
 }
@@ -246,23 +249,12 @@ export default async function handler(req, res) {
     res.setHeader("cache-control", "no-store");
     return res.end();
   }
-  if (id === undefined || (typeof id !== "string" && typeof id !== "number")) {
-    return json(res, 400, rpcError(null, -32600, "MCP requests require a string or numeric id."));
+  if (id === undefined || (typeof id !== "string" && (typeof id !== "number" || !Number.isSafeInteger(id)))) {
+    return json(res, 400, rpcError(null, -32600, "MCP requests require a string or integer id."));
   }
 
   const protocol = inspectMcpRequestProtocol(req, message);
   if (!protocol.ok) return json(res, protocol.status, protocol.response);
-
-  // The 2026 protocol has no client-to-server notification methods in core.
-  // This endpoint accepts transport-level notifications without a response body.
-  if (id === undefined && message.method.startsWith("notifications/")) {
-    res.status(202);
-    res.setHeader("cache-control", "no-store");
-    return res.end();
-  }
-  if (id === undefined || (typeof id !== "string" && (typeof id !== "number" || !Number.isSafeInteger(id)))) {
-    return json(res, 400, rpcError(null, -32600, "MCP requests require a string or integer id."));
-  }
 
   try {
     let result;
@@ -306,8 +298,7 @@ export default async function handler(req, res) {
       res.setHeader("mcp-protocol-version", protocol.protocolVersion);
     }
     return res.status(200).json({ jsonrpc: "2.0", id, result });
-  }
-catch {
+  } catch {
     return json(res, 500, rpcError(id, -32603, "Warrantline MCP could not complete this read-only request."));
   }
 }
