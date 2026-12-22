@@ -8,7 +8,7 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { appendLedger, findLedgerChainBreak, nextEventId, readLedger } from '../services/ledger.js';
 import { withLock } from '../io/lock.js';
-import { hasActiveLedgerKey, verifyLedgerSignatures } from '../io/ledger-signing.js';
+import { getActiveLedgerKeyId, hasActiveLedgerKey, verifyLedgerSignatures } from '../io/ledger-signing.js';
 import { sha256Sync } from '../io/hash.js';
 import { LedgerEventSchema, type LedgerEvent } from '../core/schemas.js';
 
@@ -489,6 +489,7 @@ async function loadConnectionInventoryUnlocked(repoRoot: string, nowMs = Date.no
   if (chainBreak) issues.push(`ledger hash chain break at ${chainBreak}`);
   const signatureReport = await verifyLedgerSignatures(loaded.events);
   for (const issue of signatureReport.issues) issues.push(`${issue.code}: ${issue.message}`);
+  const activeSignerKeyId = await getActiveLedgerKeyId();
 
   let observations: McpObservation[] = [];
   const observationWarnings: string[] = [];
@@ -507,6 +508,15 @@ async function loadConnectionInventoryUnlocked(repoRoot: string, nowMs = Date.no
   const state = new Map<string, { seen: Seen; credential?: Credential; credentialOrder?: number; control?: Control; controlOrder?: number; denied?: Denied; inconsistent: boolean }>();
 
   for (const [eventOrder, event] of loaded.events.entries()) {
+    if (event.type === 'connection_credential_set'
+      || event.type === 'connection_approved'
+      || event.type === 'connection_revoked') {
+      const signerKeyId = (event as LedgerEvent & { signature?: { key_id?: string } }).signature?.key_id;
+      if (!activeSignerKeyId || signerKeyId !== activeSignerKeyId) {
+        issues.push(`E_MCP_CONTROL_SIGNER_UNAUTHORIZED: ${event.id} was not signed by this installation's active local ledger key`);
+        continue;
+      }
+    }
     if (event.type === 'connection_seen') {
       const previous = state.get(event.connection_id);
       if (!previous) state.set(event.connection_id, { seen: event, inconsistent: false });
@@ -563,6 +573,7 @@ async function loadConnectionInventoryUnlocked(repoRoot: string, nowMs = Date.no
       reason = 'no signed client credential is enrolled';
     } else if (control?.type === 'connection_approved'
       && signaturePresent(control)
+      && (control as LedgerEvent & { signature?: { key_id?: string } }).signature?.key_id === activeSignerKeyId
       && control.scope === 'mcp.read-only'
       && control.credential_fingerprint === credential.credential_fingerprint) {
       approvedUntil = control.expires_at;
@@ -782,6 +793,7 @@ export async function approveMcpConnection(
   connectionId: string,
   reason: string,
   ttlHours = 8,
+  expectedCredentialFingerprint?: string,
 ): Promise<{ expiresAt: string }> {
   if (!await hasActiveLedgerKey()) throw new Error('a trusted Ed25519 ledger key is required; run: wrrntline ledger keygen');
   if (reason.trim().length < 8 || reason.length > 500) throw new Error('reason must be 8..500 characters');
@@ -792,6 +804,10 @@ export async function approveMcpConnection(
     const row = inventory.rows.find(r => r.connectionId === connectionId);
     if (!row || !row.credentialFingerprint || row.status === 'SUSPICIOUS' || row.status === 'REVOKED') {
       throw new Error('connection must be observed and credential-enrolled; revoked credentials must be re-enrolled before approval');
+    }
+    if (expectedCredentialFingerprint !== undefined
+      && row.credentialFingerprint !== expectedCredentialFingerprint) {
+      throw new Error('client credential changed after operator confirmation; review the connection again before approval');
     }
     const expiresAt = new Date(Date.now() + ttlHours * 60 * 60 * 1000).toISOString();
     await appendConnectionEventUnlocked(repoRoot, {
