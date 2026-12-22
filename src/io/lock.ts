@@ -1,12 +1,23 @@
 // Repository lock. Serializes same-process transactions and uses O_EXCL for
 // cross-process exclusion. Re-entrancy is scoped to the owning async call chain.
 import { AsyncLocalStorage } from 'node:async_hooks';
-import { open, unlink } from 'node:fs/promises';
+import { lstat, open, readFile, unlink } from 'node:fs/promises';
+import { hostname } from 'node:os';
+import { randomBytes } from 'node:crypto';
 import path from 'node:path';
 
 const LOCK_FILE = 'lock';
 const LOCK_ATTEMPTS = 50;
 const LOCK_RETRY_MS = (attempt: number): number => Math.min(40 * (attempt + 1), 2000);
+const STALE_LOCK_GRACE_MS = 30_000;
+
+interface FileLockOwner {
+  version: 1;
+  pid: number;
+  host: string;
+  createdAt: string;
+  nonce: string;
+}
 
 interface Owner {
   active: boolean;
@@ -75,20 +86,126 @@ async function drainNested(owner: Owner, token: symbol): Promise<void> {
   }
 }
 
+function parseFileLockOwner(raw: string): FileLockOwner | null {
+  try {
+    const value: unknown = JSON.parse(raw);
+    if (!value || typeof value !== 'object' || Array.isArray(value)) return null;
+    const record = value as Record<string, unknown>;
+    if (record.version !== 1
+      || typeof record.pid !== 'number'
+      || !Number.isSafeInteger(record.pid)
+      || record.pid < 1
+      || typeof record.host !== 'string'
+      || !record.host
+      || typeof record.createdAt !== 'string'
+      || !Number.isFinite(Date.parse(record.createdAt))
+      || typeof record.nonce !== 'string'
+      || !/^[a-f0-9]{32}$/.test(record.nonce)) return null;
+    return {
+      version: 1,
+      pid: record.pid,
+      host: record.host,
+      createdAt: record.createdAt,
+      nonce: record.nonce,
+    };
+  } catch {
+    return null;
+  }
+}
+
+function processIsDefinitelyGone(pid: number): boolean {
+  try {
+    process.kill(pid, 0);
+    return false;
+  } catch (error) {
+    const code = (error as NodeJS.ErrnoException).code;
+    return code === 'ESRCH';
+  }
+}
+
+/**
+ * Reclaim only a well-formed, same-host lock whose owner PID is definitely gone
+ * and whose creation time is outside the grace window. Re-read the exact bytes
+ * and inode immediately before unlinking. Unknown, remote, malformed or live
+ * owners always fail closed and are left for an operator to inspect.
+ */
+async function removeStaleLock(lockPath: string): Promise<boolean> {
+  let raw: string;
+  let metadata: Awaited<ReturnType<typeof lstat>>;
+  try {
+    [raw, metadata] = await Promise.all([readFile(lockPath, 'utf8'), lstat(lockPath)]);
+  } catch {
+    return false;
+  }
+  if (!metadata.isFile() || metadata.isSymbolicLink()) return false;
+  const owner = parseFileLockOwner(raw);
+  if (!owner || owner.host !== hostname()) return false;
+  const age = Date.now() - Date.parse(owner.createdAt);
+  if (age < STALE_LOCK_GRACE_MS || !processIsDefinitelyGone(owner.pid)) return false;
+
+  try {
+    const [confirmedRaw, confirmedMetadata] = await Promise.all([
+      readFile(lockPath, 'utf8'),
+      lstat(lockPath),
+    ]);
+    if (confirmedRaw !== raw
+      || confirmedMetadata.dev !== metadata.dev
+      || confirmedMetadata.ino !== metadata.ino
+      || !confirmedMetadata.isFile()
+      || confirmedMetadata.isSymbolicLink()) return false;
+    await unlink(lockPath);
+    return true;
+  } catch {
+    return false;
+  }
+}
+
 /** Acquire the filesystem lock used to coordinate separate processes. */
-async function acquireFile(lockPath: string): Promise<void> {
+async function acquireFile(lockPath: string): Promise<string> {
   for (let attempt = 0; attempt < LOCK_ATTEMPTS; attempt++) {
+    const nonce = randomBytes(16).toString('hex');
+    let handle: Awaited<ReturnType<typeof open>> | undefined;
     try {
-      const handle = await open(lockPath, 'wx');
+      handle = await open(lockPath, 'wx', 0o600);
+      const owner: FileLockOwner = {
+        version: 1,
+        pid: process.pid,
+        host: hostname(),
+        createdAt: new Date().toISOString(),
+        nonce,
+      };
+      await handle.writeFile(JSON.stringify(owner) + '\\n', 'utf8');
+      await handle.sync();
       await handle.close();
-      return;
+      return nonce;
     } catch (error: unknown) {
+      if (handle) {
+        await handle.close().catch(() => undefined);
+        // Only clean a lock file that this attempt created. A failed exclusive
+        // open does not set handle and can never remove another owner's lock.
+        if ((error as NodeJS.ErrnoException).code !== 'EEXIST') {
+          await unlink(lockPath).catch(() => undefined);
+          throw error;
+        }
+      }
       const code = (error as NodeJS.ErrnoException).code;
       if (code !== 'EEXIST') throw error;
+      if (await removeStaleLock(lockPath)) continue;
       await new Promise(resolve => setTimeout(resolve, LOCK_RETRY_MS(attempt)));
     }
   }
-  throw new Error(`could not acquire .baton/lock after ${LOCK_ATTEMPTS} attempts (file: ${lockPath})`);
+  throw new Error(`could not acquire .baton/lock after ${LOCK_ATTEMPTS} attempts (file: ${lockPath}); inspect the owner metadata before removing it manually`);
+}
+
+async function releaseFile(lockPath: string, nonce: string): Promise<void> {
+  try {
+    const raw = await readFile(lockPath, 'utf8');
+    const owner = parseFileLockOwner(raw);
+    if (!owner || owner.nonce !== nonce || owner.pid !== process.pid || owner.host !== hostname()) return;
+    await unlink(lockPath);
+  } catch {
+    // A missing or replaced lock is not ours to remove.
+  }
 }
 
 /**
@@ -127,15 +244,14 @@ export async function withLock<T>(repoRoot: string, fn: () => Promise<T>): Promi
 
   const releaseLocal = await acquireLocal(repoKey);
   const lockPath = path.join(repoKey, '.baton', LOCK_FILE);
-  let fileAcquired = false;
+  let fileOwnerNonce: string | undefined;
   const rootToken = Symbol('root-lock-scope');
   const owner: Owner = { active: true, activeTokens: new Set([rootToken]), childQueues: new Map() };
   const context = new Map(owners.getStore() ?? []);
   context.set(repoKey, { owner, token: rootToken });
 
   try {
-    await acquireFile(lockPath);
-    fileAcquired = true;
+    fileOwnerNonce = await acquireFile(lockPath);
     return await owners.run(context, fn);
   } finally {
     // Hold the cross-process lock until every nested scope that was already
@@ -143,12 +259,8 @@ export async function withLock<T>(repoRoot: string, fn: () => Promise<T>): Promi
     await drainNested(owner, rootToken);
     owner.activeTokens.delete(rootToken);
     owner.active = false;
-    if (fileAcquired) {
-      try {
-        await unlink(lockPath);
-      } catch {
-        // The owner may have been interrupted after the lock was removed.
-      }
+    if (fileOwnerNonce) {
+      await releaseFile(lockPath, fileOwnerNonce);
     }
     releaseLocal();
   }
