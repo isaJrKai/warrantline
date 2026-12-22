@@ -94,7 +94,7 @@ describe('cognition CLI', () => {
 
     const history = runTorchpass(['cognition', 'history', '--agent', 'warrantline_mother'], repo);
     expect(history.code, history.stderr).toBe(0);
-    expect(history.stdout).toContain('Child CH-0001 (procedural-learner) was registered');
+    expect(history.stdout).toContain('Child CH-0001 (procedural-learner) was registered in the Mother System');
     expect(history.stdout).toContain('Child CH-0001 changed from registered to active');
 
     const status = runTorchpass(['cognition', 'status'], repo);
