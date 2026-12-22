@@ -1,5 +1,6 @@
 import { randomUUID } from 'node:crypto';
 import { appendCognitiveEvents, readCognitiveEvents } from '../cognition/store.js';
+import { CognitiveMemoryTypeSchema } from '../cognition/schema.js';
 import type { CognitiveEvent, CognitiveMemoryType } from '../cognition/schema.js';
 
 export interface MemoryRecord {
@@ -158,6 +159,7 @@ export async function recallMemories(
   query: string,
   options: RecallOptions = {},
 ): Promise<MemoryMatch[]> {
+  if (options.type !== undefined) CognitiveMemoryTypeSchema.parse(options.type);
   const queryText = query.trim().toLowerCase();
   const queryTokens = tokens(queryText);
   if (queryTokens.size === 0) throw new Error('recall query must contain at least one searchable term');
