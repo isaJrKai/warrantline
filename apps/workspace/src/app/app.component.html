@@ -468,7 +468,26 @@
                       </div>
                     }
                     @if (memoryFeedback()) { <p class="form-feedback" role="status">{{ memoryFeedback() }}</p> }
-                    <p class="result-footnote">The record includes model identity, an input fingerprint, evidence references, a content hash and an HMAC signature. This is application-level audit evidence, not cryptographic proof of model authorship.</p>
+                    <div class="cognitive-audit-trail">
+                      <div class="audit-heading">
+                        <strong>Cognitive event trail</strong>
+                        <span>{{ contribution.cognitiveEvents.length }} chained events</span>
+                      </div>
+                      @for (event of contribution.cognitiveEvents; track event.eventId) {
+                        <div class="audit-event">
+                          <div class="audit-event-sequence">{{ event.sequence.toString().padStart(2, '0') }}</div>
+                          <div class="audit-event-copy">
+                            <strong>{{ event.kind.replace('_', ' ') }}</strong>
+                            <p>{{ event.summary }}</p>
+                            @if (event.evidenceRefs.length) {
+                              <small>Evidence: {{ event.evidenceRefs.join(', ') }}</small>
+                            }
+                          </div>
+                          <code title="{{ event.hash }}">{{ event.hash.slice(0, 12) }}</code>
+                        </div>
+                      }
+                    </div>
+                    <p class="result-footnote">The event chain stores structured observations, retrieval, action, reflection, memory proposals and outcomes—not hidden model reasoning. Each event hash links to its predecessor; the enclosing record is HMAC-signed. This is application-level integrity evidence, not cryptographic proof of model authorship.</p>
                   </article>
                 }
 
