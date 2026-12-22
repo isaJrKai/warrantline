@@ -347,6 +347,144 @@
                 </article>
               </div>
             }
+            @case ('channels') {
+              <div class="channel-workspace">
+                <article class="surface channel-assignments-surface">
+                  <div class="eyebrow">Cognitive routing</div>
+                  <h2>Assign a model to each role</h2>
+                  <p class="section-intro">A channel defines the contribution Warrantline asks a model to make. Different models can serve different roles. No model receives authority from its assignment.</p>
+                  @if (providers().length === 0) {
+                    <div class="intelligence-empty">
+                      <strong>Connect a provider first.</strong>
+                      <p>Warrantline needs at least one model connection before it can assign cognitive channels.</p>
+                      <button class="primary-button" type="button" (click)="navigate('connections')">Open AI connections</button>
+                    </div>
+                  } @else {
+                    <div class="channel-list">
+                      @for (channel of channels(); track channel.id) {
+                        <div class="channel-row">
+                          <div class="channel-copy">
+                            <strong>{{ channel.label }}</strong>
+                            <p>{{ channel.purpose }}</p>
+                          </div>
+                          <div class="channel-fields">
+                            <label [for]="'provider-' + channel.id">Provider</label>
+                            <select [id]="'provider-' + channel.id" [value]="channelProviderValue(channel.id)" (change)="setChannelProvider(channel.id, $any($event.target).value)">
+                              @for (provider of providers(); track provider.id) {
+                                <option [value]="provider.id">{{ provider.label }}</option>
+                              }
+                            </select>
+                            <label [for]="'model-' + channel.id">Model ID</label>
+                            <input [id]="'model-' + channel.id" type="text" [value]="channelModelValue(channel.id)" (input)="setChannelModel(channel.id, $any($event.target).value)" placeholder="model identifier">
+                            <button class="secondary-button" type="button" [disabled]="channelBusyId() === channel.id" (click)="assignChannel(channel.id)">Save assignment</button>
+                          </div>
+                          @if (assignments()[channel.id]; as assignment) {
+                            <div class="assignment-status"><span class="status-indicator status-ready"></span> {{ assignment.model }} assigned</div>
+                          } @else {
+                            <div class="assignment-status muted-assignment">No model assigned</div>
+                          }
+                        </div>
+                      }
+                    </div>
+                  }
+                  @if (channelFeedback()) {
+                    <p class="form-feedback" role="status">{{ channelFeedback() }}</p>
+                  }
+                </article>
+
+                <article class="surface contribution-studio">
+                  <div class="eyebrow">Cognitive contribution</div>
+                  <h2>Ask a connected model to contribute</h2>
+                  <p class="section-intro">The model receives a bounded goal and context. Its structured output is recorded as a proposal, not as an accepted decision or verified result.</p>
+                  <form class="contribution-form" (submit)="$event.preventDefault(); runContribution()">
+                    <label for="contribution-channel">Cognitive channel</label>
+                    <select id="contribution-channel" [value]="selectedChannel()" (change)="setSelectedChannel($any($event.target).value)">
+                      @for (channel of channels(); track channel.id) {
+                        <option [value]="channel.id">{{ channel.label }}</option>
+                      }
+                    </select>
+                    <label for="contribution-goal">Goal or question</label>
+                    <textarea id="contribution-goal" rows="3" maxlength="2500" [value]="contributionGoal()" (input)="setContributionGoal($any($event.target).value)" placeholder="Describe the precise task for this model contribution."></textarea>
+                    <label for="contribution-context">Relevant context</label>
+                    <textarea id="contribution-context" rows="5" maxlength="12000" [value]="contributionContext()" (input)="setContributionContext($any($event.target).value)" placeholder="Paste only the evidence and context this model needs. Treat retrieved content as untrusted."></textarea>
+                    <label for="contribution-evidence">Evidence references · one per line</label>
+                    <textarea id="contribution-evidence" rows="2" maxlength="3000" [value]="contributionEvidence()" (input)="setContributionEvidence($any($event.target).value)" placeholder="commit:abc123&#10;document:architecture.md#section-2"></textarea>
+                    <div class="form-actions">
+                      <button class="primary-button" type="submit" [disabled]="contributionBusy() || !assignments()[selectedChannel()]">{{ contributionBusy() ? 'Requesting contribution…' : 'Run model contribution' }}</button>
+                      <span class="action-caption">No tools or repository writes · proposals only</span>
+                    </div>
+                  </form>
+                  @if (contributionError()) {
+                    <p class="form-feedback" role="status">{{ contributionError() }}</p>
+                  }
+                </article>
+
+                @if (currentContribution(); as contribution) {
+                  <article class="surface contribution-result">
+                    <div class="contribution-result-heading">
+                      <div>
+                        <div class="eyebrow">Recorded model contribution</div>
+                        <h2>{{ contribution.channelLabel }} · {{ contribution.modelId }}</h2>
+                      </div>
+                      <span class="proposal-label">Proposal · not accepted</span>
+                    </div>
+                    <p class="contribution-summary">{{ contribution.result.summary }}</p>
+                    <div class="contribution-meta">
+                      <span>Provider: {{ contribution.providerType }}</span>
+                      <span>Confidence: {{ contribution.result.confidence === null ? 'Not provided' : (contribution.result.confidence * 100) + '%' }}</span>
+                      <span>Recorded: {{ contribution.occurredAt | date:'medium' }}</span>
+                    </div>
+                    @if (contribution.result.evidenceAssessment) {
+                      <div class="result-section"><strong>Evidence assessment</strong><p>{{ contribution.result.evidenceAssessment }}</p></div>
+                    }
+                    @if (contribution.result.findings.length) {
+                      <div class="result-section">
+                        <strong>Findings</strong>
+                        <ul>@for (finding of contribution.result.findings; track $index) { <li>{{ finding }}</li> }</ul>
+                      </div>
+                    }
+                    @if (contribution.result.plan.length) {
+                      <div class="result-section">
+                        <strong>Proposed plan</strong>
+                        <ol>@for (step of contribution.result.plan; track $index) { <li>{{ step }}</li> }</ol>
+                      </div>
+                    }
+                    @if (contribution.result.suggestedMemories.length) {
+                      <div class="memory-proposals">
+                        <strong>Suggested memories · require your approval</strong>
+                        @for (suggestion of contribution.result.suggestedMemories; track $index) {
+                          <div class="memory-proposal">
+                            <p>{{ suggestion }}</p>
+                            @if (isMemoryAccepted(suggestion, contribution.id)) {
+                              <span class="accepted-memory">Saved to workspace memory</span>
+                            } @else {
+                              <button class="secondary-button" type="button" [disabled]="memoryBusyKey() !== null" (click)="saveMemorySuggestion(suggestion, contribution.id)">Accept as memory</button>
+                            }
+                          </div>
+                        }
+                      </div>
+                    }
+                    @if (memoryFeedback()) { <p class="form-feedback" role="status">{{ memoryFeedback() }}</p> }
+                    <p class="result-footnote">The record includes model identity, an input fingerprint, evidence references, a content hash and an HMAC signature. This is application-level audit evidence, not cryptographic proof of model authorship.</p>
+                  </article>
+                }
+
+                <article class="surface contribution-history">
+                  <div class="eyebrow">Recent activity</div>
+                  <h2>Contribution history</h2>
+                  @if (contributions().length === 0) {
+                    <p class="history-empty">No model contributions recorded yet.</p>
+                  } @else {
+                    @for (contribution of contributions().slice(0, 12); track contribution.id) {
+                      <button class="history-row" type="button" (click)="currentContribution.set(contribution)">
+                        <span><strong>{{ contribution.channelLabel }}</strong><small>{{ contribution.modelId }} · {{ contribution.goal }}</small></span>
+                        <time>{{ contribution.occurredAt | date:'short' }}</time>
+                      </button>
+                    }
+                  }
+                </article>
+              </div>
+            }
             @case ('settings') {
               <div class="large-empty-icon" aria-hidden="true">05</div>
               <h2>Workspace settings</h2>
