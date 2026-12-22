@@ -41,6 +41,7 @@ export const CognitiveEventSchema = z.object({
   memory_type: CognitiveMemoryTypeSchema.optional(),
   confidence: z.number().min(0).max(1).optional(),
   supersedes_memory_id: z.string().uuid().optional(),
+  source_ledger_event_id: z.string().regex(/^e-\d{6}$/).optional(),
   previous_hash: z.string().regex(/^(?:[a-f0-9]{64})?$/),
   hash: z.string().regex(/^[a-f0-9]{64}$/),
 }).strict().superRefine((event, ctx) => {
