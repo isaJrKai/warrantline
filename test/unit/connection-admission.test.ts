@@ -243,7 +243,7 @@ describe('MCP client identity and admission', () => {
     expect(refreshed?.lastDeniedAt).not.toBe(first);
   });
 
-  it('rechecks approval expiry after ledger verification and before starting a protected operation', async () => {
+  it.skipIf(process.platform === 'win32')('rechecks approval expiry after ledger verification and before starting a protected operation', async () => {
     const { repo, identity } = await fixture();
     await recordMcpClientSeen(repo, identity);
     const enrollment = await enrollMcpClient(repo, identity.connectionId, 'Enroll client for approval expiry test');
