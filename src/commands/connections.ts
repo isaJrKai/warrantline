@@ -784,7 +784,7 @@ export async function enrollMcpClient(
       await removeMcpClientCredential(repoRoot, row.connectionId).catch(() => undefined);
       throw error;
     }
-    return { credentialFingerprint };
+    return { credentialFingerprint, ...(launcherPath ? { launcherPath } : {}) };
   });
 }
 
