@@ -77,14 +77,27 @@ async function approvedClientInitialize(repoDir: string): Promise<object> {
   const identity = identifyMcpClient(clientInfo, '2025-06-18');
   await recordMcpClientSeen(repoDir, identity);
   const runnerArgv = cliRunnerArgv();
-  const launcherSetup = runnerArgv[0] === 'node' && runnerArgv[1]
-    ? { cliEntrypoint: runnerArgv[1] }
-    : {};
+  let cliEntrypoint = runnerArgv[0] === 'node' && runnerArgv[1] ? runnerArgv[1] : undefined;
+  if (!cliEntrypoint && process.platform !== 'win32') {
+    // Source-mode CI runs through tsx. Give the production launcher an installed
+    // Node entrypoint which delegates to that exact source CLI for this test.
+    const tsxEntrypoint = path.join(CLI_DIR, 'node_modules', 'tsx', 'dist', 'cli.mjs');
+    const sourceCli = path.join(CLI_DIR, 'src', 'cli.ts');
+    const bridgeEntrypoint = path.join(configDir, 'mcp-test-cli.cjs');
+    const bridge = [
+      "const { spawnSync } = require('node:child_process');",
+      `const result = spawnSync(process.execPath, [${JSON.stringify(tsxEntrypoint)}, ${JSON.stringify(sourceCli)}, ...process.argv.slice(2)], { stdio: 'inherit', env: process.env });`,
+      'process.exit(result.status ?? 1);',
+      '',
+    ].join('\\n');
+    await writeFile(bridgeEntrypoint, bridge, { encoding: 'utf8', mode: 0o600 });
+    cliEntrypoint = bridgeEntrypoint;
+  }
   const enrollment = await enrollMcpClient(
     repoDir,
     identity.connectionId,
     'Integration test client enrollment',
-    launcherSetup,
+    cliEntrypoint ? { cliEntrypoint } : {},
   );
   launcherCommand = enrollment.launcherPath;
   await approveMcpConnection(repoDir, identity.connectionId, 'Integration test read-only approval', 1);
