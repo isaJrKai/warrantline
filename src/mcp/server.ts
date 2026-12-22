@@ -598,7 +598,7 @@ export async function runMcpServer(repoRoot: string): Promise<void> {
     try {
       await recordMcpClientDenied(repoRoot, clientIdentity, method, reason, toolName);
     } catch (err) {
-      process.stderr.write(`[Warrantline] MCP denial audit failed: ${(err as Error).message}\\n`);
+      process.stderr.write(`[Warrantline] MCP denial audit failed: ${(err as Error).message}\n`);
     }
   };
 
