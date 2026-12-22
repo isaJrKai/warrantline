@@ -8,7 +8,7 @@
 // Every response is text content; errors are reported as isError text, never thrown.
 import * as readline from 'node:readline';
 import { Transform } from 'node:stream';
-import { identifyMcpClient, readMcpClientCredential, recordMcpClientDenied, recordMcpClientSeen, withMcpClientAdmission, type McpClientIdentity } from '../commands/connections.js';
+import { identifyMcpClient, recordMcpClientDenied, recordMcpClientSeen, withMcpClientAdmission, type McpClientIdentity } from '../commands/connections.js';
 import { taskList, taskShow } from '../commands/task.js';
 import { status, formatStatusOutput } from '../commands/status.js';
 import { stale, formatStaleTable } from '../commands/stale.js';
@@ -433,6 +433,8 @@ class BoundedMcpInput extends Transform {
 }
 
 export async function runMcpServer(repoRoot: string): Promise<void> {
+  // The token is injected by the operator-enrolled launcher, never selected by peer clientInfo.
+  const launcherToken = process.env.WRRNTLINE_MCP_TOKEN;
   const boundedInput = new BoundedMcpInput();
   process.stdin.pipe(boundedInput);
   const rl = readline.createInterface({ input: boundedInput, terminal: false });
@@ -542,7 +544,7 @@ export async function runMcpServer(repoRoot: string): Promise<void> {
         enqueue(id, async () => {
           const supportedAdmissionPlatform = process.platform === 'linux' || process.platform === 'darwin';
           const guarded = clientIdentity && supportedAdmissionPlatform
-            ? await withMcpClientAdmission(repoRoot, clientIdentity, await readMcpClientCredential(repoRoot, clientIdentity), async () => toolListResult())
+            ? await withMcpClientAdmission(repoRoot, clientIdentity, launcherToken, async () => toolListResult())
             : { allowed: false as const, decision: { allowed: false, status: 'BLOCKED' as const, reason: supportedAdmissionPlatform ? 'MCP initialize with clientInfo is required' : 'MCP admission is unavailable on this platform; native operator approval and protected credential storage are not implemented' } };
           if (!guarded.allowed) {
             await auditDenial('tools/list', guarded.decision.reason);
@@ -565,7 +567,7 @@ export async function runMcpServer(repoRoot: string): Promise<void> {
         enqueue(id, async () => {
           const supportedAdmissionPlatform = process.platform === 'linux' || process.platform === 'darwin';
           const guarded = clientIdentity && supportedAdmissionPlatform
-            ? await withMcpClientAdmission(repoRoot, clientIdentity, await readMcpClientCredential(repoRoot, clientIdentity), async () => {
+            ? await withMcpClientAdmission(repoRoot, clientIdentity, launcherToken, async () => {
                 return callTool(name, args, repoRoot);
               })
             : { allowed: false as const, decision: { allowed: false, status: 'BLOCKED' as const, reason: supportedAdmissionPlatform ? 'MCP initialize with clientInfo is required' : 'MCP admission is unavailable on this platform; native operator approval and protected credential storage are not implemented' } };
