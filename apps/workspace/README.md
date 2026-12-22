@@ -10,7 +10,7 @@ The workspace supports three provider types through one provider-neutral chat-co
 - **OpenAI:** defaults to `https://api.openai.com/v1`.
 - **OpenAI-compatible:** a public HTTPS endpoint for other open-model serving environments that implement `GET /models` and `POST /chat/completions`.
 
-Provider API keys are never returned to the browser. The server encrypts them with AES-256-GCM using the production-only `WARRANTLINE_CONNECTIONS_ENCRYPTION_KEY`, then stores the encrypted provider record in a **private Vercel Blob store** connected to this project. The browser receives only provider metadata and a masked key hint. The encryption key is independent of the operator login token.
+Provider API keys are never returned to the browser. The server encrypts them with AES-256-GCM using the environment-specific `WARRANTLINE_CONNECTIONS_ENCRYPTION_KEY`, then stores the encrypted provider record in a **private Vercel Blob store** connected to this project. Production keeps the existing `warrantline/` paths; preview and local/development use separate `warrantline/preview/` and `warrantline/development/` namespaces, so preview records cannot overwrite or be verified as production records. The browser receives only provider metadata and a masked key hint. The encryption key is independent of the operator login token.
 
 The workspace uses `WARRANTLINE_CONSOLE_TOKEN` for operator sign-in and private developer checks. Sign-in exchanges it for a short-lived, signed, HttpOnly, Secure, SameSite=Strict cookie. The raw token is not saved in browser storage. Rotate the token to invalidate existing sessions. Keep it private.
 
@@ -61,7 +61,7 @@ The production project needs:
 
 Never put provider API keys, operator tokens or the encryption key in frontend environment variables, HTML, logs or committed source. Provider credentials should be entered only after signing in to the private workspace.
 
-Production-only secrets are intentionally absent from preview deployments. A preview may build, but it cannot authenticate as the operator or read production provider connections.
+Preview deployments use independent preview-only values for `WARRANTLINE_CONSOLE_TOKEN`, `WARRANTLINE_CONNECTIONS_ENCRYPTION_KEY` and `WARRANTLINE_COGNITION_SIGNING_KEY`. Never copy production values into preview. The private Blob store is shared at the project connection level, but the environment-specific path namespace and independent cryptographic keys keep preview data separate. Local development uses its own namespace and should use its own local secrets.
 
 ## Run locally
 
