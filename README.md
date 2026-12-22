@@ -67,6 +67,7 @@ Warrantline never merges. Accept records the verdict; merge through your normal 
 | `wrrntline decide` / `decide accept\|reject` | Record architectural decisions with `areas` (globs) |
 | `wrrntline task new\|ready\|list\|show\|lint\|block\|unblock\|unlock` | Task lifecycle; `ready` locks with hash; `lint` shows check strength; `new --allow-protected` lets the task change test files |
 | `wrrntline child register/list/show/status/capability` | Experimental child identity, lifecycle and evidence-backed capability registry |
+| `wrrntline cognition trace/remember/recall/correct/history` | Phase 0 cognitive event stream, persistent memory, deterministic retrieval and versioned corrections |
 | `wrrntline packet <T-id>` | Compile the worker brief under a token budget |
 | `wrrntline report check <path>` | Validate a closeout report against the real diff |
 | `wrrntline verify <T-id>` | Run all checks in a detached worktree; verdict table with check strength |
@@ -87,6 +88,21 @@ Warrantline never merges. Accept records the verdict; merge through your normal 
 | `wrrntline workers` | v1.3: worker reputation from report front matter + ledger outcomes (score = 10·accepted − 5·rejected − 1·verify_fails) |
 | `wrrntline mcp` | Local stdio MCP server with a fixed read-only inspection surface; it inherits the launching user's OS privileges and is not a sandbox |
 | `wrrntline upgrade / migrate` | Reserved for v2 (exits 4) |
+
+## Cognition (Phase 0)
+
+Warrantline now has a small, local cognitive record and memory substrate. It records observations, goals, plans, actions, decisions and reflections in a separate hash-chained stream at `project-memory/cognition/events.jsonl`. It also stores episodic, semantic and procedural memories, retrieves them using deterministic lexical matching, and preserves corrections as new records that supersede (rather than erase) prior memories.
+
+```bash
+wrrntline cognition trace observation "Verification failed" --session session-001 --evidence e-000123
+wrrntline cognition trace goal "Evaluate memory recall" --session session-001
+wrrntline cognition remember "LongMemEval evaluates long-term memory" --session session-002 --type semantic --tags benchmark,memory
+wrrntline cognition recall "long-term memory benchmark"
+wrrntline cognition history --session session-002
+wrrntline cognition correct <memory-id> "Corrected memory summary" --details "Reason for correction"
+```
+
+The default agent namespace is `warrantline_mother`; it is not yet an authenticated runtime identity. Cognitive events are separate from the governance ledger. Their hash chain detects tampering but is not a cryptographic signature. Phase 0 records structured traces and concise rationales; it does not invoke an LLM, capture hidden chain-of-thought, or claim autonomous reasoning. See [the Phase 0 design and limitations](docs/cognition/phase-0.md).
 
 ## Child registry (experimental)
 
