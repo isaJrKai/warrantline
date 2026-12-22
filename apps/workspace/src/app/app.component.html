@@ -542,16 +542,17 @@
                     <strong>Streamable HTTP endpoint</strong>
                     <code>https://warrantline-lab.vercel.app/api/mcp</code>
                     <p>Configure your MCP client with the endpoint URL and an Authorization header containing <code>Bearer YOUR_TOKEN</code>.</p>
-                    <pre ngNonBindable>{
-  "mcpServers": {
-    "warrantline": {
+                    <pre>
+{{ '{' }}
+  "mcpServers": {{ '{' }}
+    "warrantline": {{ '{' }}
       "url": "https://warrantline-lab.vercel.app/api/mcp",
-      "headers": {
+      "headers": {{ '{' }}
         "Authorization": "Bearer YOUR_TOKEN"
-      }
-    }
-  }
-}</pre>
+      {{ '}' }}
+    {{ '}' }}
+  {{ '}' }}
+{{ '}' }}</pre>
                   </div>
                   @if (mcpClients().length) {
                     <div class="mcp-client-list">
