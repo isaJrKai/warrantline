@@ -174,7 +174,7 @@ async function acquireFile(lockPath: string): Promise<string> {
         createdAt: new Date().toISOString(),
         nonce,
       };
-      await handle.writeFile(JSON.stringify(owner) + '\\n', 'utf8');
+      await handle.writeFile(JSON.stringify(owner) + '\n', 'utf8');
       await handle.sync();
       await handle.close();
       return nonce;
@@ -199,9 +199,11 @@ async function acquireFile(lockPath: string): Promise<string> {
 
 async function releaseFile(lockPath: string, nonce: string): Promise<void> {
   try {
-    const raw = await readFile(lockPath, 'utf8');
+    const [raw, before] = await Promise.all([readFile(lockPath, 'utf8'), lstat(lockPath)]);
     const owner = parseFileLockOwner(raw);
     if (!owner || owner.nonce !== nonce || owner.pid !== process.pid || owner.host !== hostname()) return;
+    const [confirmedRaw, after] = await Promise.all([readFile(lockPath, 'utf8'), lstat(lockPath)]);
+    if (confirmedRaw !== raw || before.dev !== after.dev || before.ino !== after.ino) return;
     await unlink(lockPath);
   } catch {
     // A missing or replaced lock is not ours to remove.
