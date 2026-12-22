@@ -1,5 +1,5 @@
 import { randomUUID } from "node:crypto";
-import { PATHS, blobRead, blobWrite, json, listPrivate, methodNotAllowed, readBody, requireSameOrigin, requireSession, signRecord, verifyRecord } from "./_lib/intelligence.js";
+import { PATHS, blobRead, blobWrite, json, listPrivate, methodNotAllowed, readBody, requireSameOrigin, requireSession, signRecord, verifyCognitiveEventLog, verifyRecord } from "./_lib/intelligence.js";
 
 export default async function handler(req, res) {
   if (!requireSession(req, res)) return;
@@ -31,7 +31,7 @@ export default async function handler(req, res) {
     }
 
     const sourceContribution = await blobRead(PATHS.CONTRIBUTION_PREFIX + sourceContributionId + ".json");
-    if (!sourceContribution || sourceContribution.kind !== "model_contribution") {
+    if (!sourceContribution || sourceContribution.kind !== "model_contribution" || !verifyRecord(sourceContribution) || !verifyCognitiveEventLog(sourceContribution.cognitiveEvents)) {
       throw new Error("The source model contribution was not found or its integrity check failed.");
     }
     const suggestions = sourceContribution.result?.suggestedMemories;
