@@ -20,6 +20,7 @@ import { verifyLedgerSignatures } from '../io/ledger-signing.js';
 import { replayChildren } from '../core/children.js';
 import { replayLineageRegistrations } from '../core/lineage.js';
 import { replayWombContracts, checkRegisteredWombContractFiles } from '../core/womb.js';
+import { getCognitionSnapshot } from '../cognition/facade.js';
 
 function parseFrontMatter(text: string): { frontMatter: Record<string, unknown>; body: string } | null {
   const m = text.match(/^---\n([\s\S]*?)\n---\n([\s\S]*)$/);
@@ -190,6 +191,19 @@ export async function doctor(repoRoot: string): Promise<{ findings: DoctorFindin
       code: 'E_WOMB_CONTRACT_HISTORY',
       message: 'Womb contract history is invalid: ' + (err as Error).message,
       fix: 'Preserve the original ledger and reconcile the contract registration/verification events; do not rewrite accepted history.',
+    });
+  }
+
+  // Cognitive history is independent from the governance ledger, but its own
+  // hash chain and memory supersession graph must remain structurally valid.
+  try {
+    await getCognitionSnapshot(repoRoot);
+  } catch (err) {
+    findings.push({
+      level: 'error',
+      code: 'E_COGNITION_INTEGRITY',
+      message: 'cognitive history is invalid: ' + (err as Error).message,
+      fix: 'Preserve the original cognitive log for investigation. Do not rewrite hash-chained events; restore an authentic copy or reconcile the log explicitly.',
     });
   }
 
