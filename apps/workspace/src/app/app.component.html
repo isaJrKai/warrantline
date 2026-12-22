@@ -39,6 +39,12 @@
             @case ('evidence') {
               <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7 3h7l5 5v13H7a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2Z"/><path d="M14 3v5h5M9 13h6M9 17h6"/></svg>
             }
+            @case ('connections') {
+              <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M8.5 12a3.5 3.5 0 0 1 3.5-3.5h2a3.5 3.5 0 0 1 0 7h-2M15.5 12a3.5 3.5 0 0 1-3.5 3.5h-2a3.5 3.5 0 0 1 0-7h2"/><path d="M12 2v3M12 19v3M2 12h3M19 12h3"/></svg>
+            }
+            @case ('channels') {
+              <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 6h16M4 12h16M4 18h16"/><circle cx="8" cy="6" r="2" fill="currentColor"/><circle cx="16" cy="12" r="2" fill="currentColor"/><circle cx="10" cy="18" r="2" fill="currentColor"/></svg>
+            }
             @case ('settings') {
               <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="3"/><path d="m19.4 15 .1.1 1.2 1-1.5 2.6-1.5-.6a8 8 0 0 1-1.8 1l-.3 1.6h-3l-.3-1.6a8 8 0 0 1-1.8-1l-1.5.6-1.5-2.6 1.2-1a8 8 0 0 1 0-2l-1.2-1 1.5-2.6 1.5.6a8 8 0 0 1 1.8-1l.3-1.6h3l.3 1.6a8 8 0 0 1 1.8 1l1.5-.6 1.5 2.6-1.2 1a8 8 0 0 1 0 2Z"/></svg>
             }
@@ -55,8 +61,8 @@
         <svg viewBox="0 0 24 24"><path d="M12 3 21 7v5.5c0 4.5-3.3 7.2-9 9.5-5.7-2.3-9-5-9-9.5V7Z"/><path d="m8 12 2.5 2.5L16 9"/></svg>
       </div>
       <div>
-        <strong>Local-first product</strong>
-        <span>Hosted preview · no repository connected</span>
+        <strong>Private workspace</strong>
+        <span>Operator session · encrypted provider storage</span>
       </div>
     </div>
     <div class="sidebar-footer">Guided workspace · Warrantline</div>
@@ -75,6 +81,9 @@
           <svg viewBox="0 0 24 24" aria-hidden="true"><path d="m8 8-4 4 4 4M16 8l4 4-4 4M14 5l-4 14"/></svg>
           {{ developerViewOpen() ? 'Hide developer view' : 'Developer view' }}
         </button>
+        @if (workspaceAuthenticated()) {
+          <button class="developer-toggle" type="button" (click)="signOutWorkspace()">Sign out</button>
+        }
       </div>
     </header>
 
@@ -84,11 +93,11 @@
           <div>
             <div class="eyebrow">A more understandable way to work with software</div>
             <h1>Make the next change<br>with confidence.</h1>
-            <p>Start with a request draft. This hosted build does not connect repositories or dispatch AI agents; the developer view runs only a fixed set of sandboxed checks.</p>
+            <p>Connect an AI model, assign it a cognitive role, and review its contributions. Model output remains untrusted until Warrantline validates and you decide what to accept.</p>
           </div>
           <div class="heading-status">
             <span class="status-indicator status-muted"></span>
-            <span>Project not connected</span>
+            <span>{{ providers().length }} AI provider connection{{ providers().length === 1 ? '' : 's' }}</span>
           </div>
         </section>
 
@@ -158,7 +167,7 @@
                 </div>
                 <div class="draft-actions">
                   <button class="text-button" type="button" (click)="clearDraft()">Discard draft</button>
-                  <button class="secondary-button" type="button" (click)="openConnectDialog()">View GitHub status</button>
+                  <button class="secondary-button" type="button" (click)="navigate('connections')">Connect an AI model</button>
                 </div>
               </div>
             }
@@ -169,18 +178,18 @@
               <div class="eyebrow">Project connection</div>
               <div class="github-lockup">
                 <div class="github-mark" aria-hidden="true">
-                  <svg viewBox="0 0 24 24"><path d="M12 .9A11.1 11.1 0 0 0 8.5 22.5c.6.1.8-.3.8-.6v-2.1c-3.3.7-4-1.4-4-1.4-.5-1.3-1.2-1.6-1.2-1.6-1-.7.1-.7.1-.7 1.1.1 1.7 1.1 1.7 1.1 1 .1.9 2.2 3.7 1.6.1-.7.4-1.2.7-1.5-2.7-.3-5.5-1.3-5.5-6A4.7 4.7 0 0 1 6 8c-.1-.3-.5-1.5.1-3.1 0 0 1-.3 3.3 1.2a11.4 11.4 0 0 1 6 0c2.3-1.5 3.3-1.2 3.3-1.2.6 1.6.2 2.8.1 3.1a4.7 4.7 0 0 1 1.2 3.3c0 4.7-2.8 5.7-5.5 6 .4.3.7 1 .7 2v2.6c0 .3.2.7.8.6A11.1 11.1 0 0 0 12 .9Z"/></svg>
+                  <svg viewBox="0 0 24 24"><circle cx="6" cy="12" r="3"/><circle cx="18" cy="6" r="3"/><circle cx="18" cy="18" r="3"/><path d="m8.7 10.5 6.4-3M8.7 13.5l6.4 3"/></svg>
                 </div>
                 <div>
-                  <h2>GitHub</h2>
-                  <span>Not connected</span>
+                  <h2>AI providers</h2>
+                  <span>{{ providers().length }} connected</span>
                 </div>
               </div>
-              <p>GitHub integration is not connected in this build. No repository permissions have been requested.</p>
-              <button class="secondary-button full-width" type="button" (click)="openConnectDialog()">View connection status</button>
+              <p>Connect NVIDIA NIM first, then assign a model to research, planning, implementation or review.</p>
+              <button class="secondary-button full-width" type="button" (click)="navigate('connections')">Manage AI connections</button>
               <div class="connection-footnote">
                 <span class="status-indicator status-muted"></span>
-                No account or repository permissions granted
+                {{ providers().length }} provider connections available
               </div>
             </article>
 
@@ -257,10 +266,322 @@
               <h2>No evidence recorded</h2>
               <p>Only real events and verification results belong in this record. No sample activity is shown.</p>
             }
+            @case ('connections') {
+              <div class="intelligence-grid">
+                <article class="surface provider-form-surface">
+                  <div class="eyebrow">Provider connection</div>
+                  <h2>{{ editingProviderId() ? 'Update connection' : 'Connect an AI provider' }}</h2>
+                  <p class="section-intro">NVIDIA is the primary integration. The same provider contract supports OpenAI and compatible open-model endpoints.</p>
+                  <form class="provider-form" (submit)="$event.preventDefault(); saveProvider()">
+                    <label for="provider-type">Provider</label>
+                    <select id="provider-type" [value]="providerType()" (change)="setProviderType($any($event.target).value)">
+                      <option value="nvidia">NVIDIA NIM · Primary</option>
+                      <option value="openai">OpenAI</option>
+                      <option value="compatible">Other OpenAI-compatible endpoint</option>
+                    </select>
+                    <label for="provider-label">Connection name</label>
+                    <input id="provider-label" type="text" maxlength="80" [value]="providerLabel()" (input)="setProviderLabel($any($event.target).value)" placeholder="NVIDIA primary">
+                    <label for="provider-url">API base URL</label>
+                    <input id="provider-url" type="url" [value]="providerBaseUrl()" (input)="setProviderBaseUrl($any($event.target).value)" [readonly]="providerType() !== 'compatible'" placeholder="https://your-nim-host.example/v1">
+                    <p class="field-note">Use a public HTTPS endpoint. Self-hosted NIM and other compatible endpoints can be connected by their HTTPS API URL.</p>
+                    <label for="provider-api-key">API key</label>
+                    <input id="provider-api-key" type="password" autocomplete="new-password" [value]="providerApiKey()" (input)="setProviderApiKey($any($event.target).value)" placeholder="Paste provider API key">
+                    <label for="provider-default-model">Default model ID</label>
+                    <input id="provider-default-model" type="text" maxlength="200" [value]="providerDefaultModel()" (input)="setProviderDefaultModel($any($event.target).value)" placeholder="Enter the model identifier from the provider catalogue">
+                    <div class="form-actions">
+                      <button class="primary-button" type="submit" [disabled]="providerBusy()">{{ providerBusy() ? 'Saving…' : editingProviderId() ? 'Save changes' : 'Save connection' }}</button>
+                      @if (editingProviderId()) {
+                        <button class="secondary-button" type="button" (click)="newProvider()">New connection</button>
+                      }
+                    </div>
+                  </form>
+                  @if (providerFeedback()) {
+                    <p class="form-feedback" role="status">{{ providerFeedback() }}</p>
+                  }
+                  <div class="storage-note">
+                    <strong>Credential handling</strong>
+                    <p>API keys are encrypted server-side with AES-256-GCM and stored in a private Blob store. They are never returned to the browser after saving.</p>
+                  </div>
+                </article>
+
+                <article class="surface provider-list-surface">
+                  <div class="eyebrow">Connected providers</div>
+                  <h2>Available model sources</h2>
+                  @if (providers().length === 0) {
+                    <div class="intelligence-empty">
+                      <strong>No AI providers connected yet.</strong>
+                      <p>Start with NVIDIA NIM. After saving a provider, discover its available models and assign one to a cognitive channel.</p>
+                    </div>
+                  } @else {
+                    <div class="provider-list">
+                      @for (provider of providers(); track provider.id) {
+                        <article class="provider-card">
+                          <div class="provider-card-heading">
+                            <div>
+                              <span class="provider-kind">{{ provider.providerType === 'nvidia' ? 'NVIDIA · Primary' : provider.providerType === 'openai' ? 'OpenAI' : 'Compatible provider' }}</span>
+                              <h3>{{ provider.label }}</h3>
+                              <p>{{ provider.baseUrl }}</p>
+                            </div>
+                            <span class="connection-state"><span class="status-indicator status-ready"></span> Connected</span>
+                          </div>
+                          <div class="provider-card-meta">
+                            <span>Key {{ provider.keyHint }}</span>
+                            <span>Default model: {{ provider.defaultModel }}</span>
+                          </div>
+                          <div class="provider-actions">
+                            <button class="secondary-button" type="button" (click)="discoverModels(provider)">Discover models</button>
+                            <button class="text-button" type="button" (click)="editProvider(provider)">Edit</button>
+                            <button class="text-button danger-text" type="button" (click)="disconnectProvider(provider)" [disabled]="providerBusy()">Disconnect</button>
+                          </div>
+                          @if (availableModels()[provider.id]?.length) {
+                            <div class="model-catalogue">
+                              <strong>Discovered model identifiers</strong>
+                              <div class="model-chips">
+                                @for (model of availableModels()[provider.id]; track model) {
+                                  <button class="model-chip" type="button" (click)="editProvider(provider); setProviderDefaultModel(model)">{{ model }}</button>
+                                }
+                              </div>
+                            </div>
+                          }
+                        </article>
+                      }
+                    </div>
+                  }
+                </article>
+              </div>
+            }
+            @case ('channels') {
+              <div class="channel-workspace">
+                <article class="surface channel-assignments-surface">
+                  <div class="eyebrow">Cognitive routing</div>
+                  <h2>Assign a model to each role</h2>
+                  <p class="section-intro">A channel defines the contribution Warrantline asks a model to make. Different models can serve different roles. No model receives authority from its assignment.</p>
+                  @if (providers().length === 0) {
+                    <div class="intelligence-empty">
+                      <strong>Connect a provider first.</strong>
+                      <p>Warrantline needs at least one model connection before it can assign cognitive channels.</p>
+                      <button class="primary-button" type="button" (click)="navigate('connections')">Open AI connections</button>
+                    </div>
+                  } @else {
+                    <div class="channel-list">
+                      @for (channel of channels(); track channel.id) {
+                        <div class="channel-row">
+                          <div class="channel-copy">
+                            <strong>{{ channel.label }}</strong>
+                            <p>{{ channel.purpose }}</p>
+                          </div>
+                          <div class="channel-fields">
+                            <label [for]="'provider-' + channel.id">Provider</label>
+                            <select [id]="'provider-' + channel.id" [value]="channelProviderValue(channel.id)" (change)="setChannelProvider(channel.id, $any($event.target).value)">
+                              @for (provider of providers(); track provider.id) {
+                                <option [value]="provider.id">{{ provider.label }}</option>
+                              }
+                            </select>
+                            <label [for]="'model-' + channel.id">Model ID</label>
+                            @if (availableModels()[channelProviderValue(channel.id)]?.length) {
+                              <select [id]="'model-' + channel.id" [value]="channelModelValue(channel.id)" (change)="setChannelModel(channel.id, $any($event.target).value)">
+                                <option value="">Choose a discovered model</option>
+                                @for (model of availableModels()[channelProviderValue(channel.id)]; track model) {
+                                  <option [value]="model">{{ model }}</option>
+                                }
+                              </select>
+                            } @else {
+                              <input [id]="'model-' + channel.id" type="text" [value]="channelModelValue(channel.id)" (input)="setChannelModel(channel.id, $any($event.target).value)" placeholder="model identifier">
+                            }
+                            <button class="secondary-button" type="button" [disabled]="channelBusyId() === channel.id" (click)="assignChannel(channel.id)">Save assignment</button>
+                          </div>
+                          @if (assignments()[channel.id]; as assignment) {
+                            <div class="assignment-status"><span class="status-indicator status-ready"></span> {{ assignment.model }} assigned</div>
+                          } @else {
+                            <div class="assignment-status muted-assignment">No model assigned</div>
+                          }
+                        </div>
+                      }
+                    </div>
+                  }
+                  @if (channelFeedback()) {
+                    <p class="form-feedback" role="status">{{ channelFeedback() }}</p>
+                  }
+                </article>
+
+                <article class="surface contribution-studio">
+                  <div class="eyebrow">Cognitive contribution</div>
+                  <h2>Ask a connected model to contribute</h2>
+                  <p class="section-intro">The model receives a bounded goal and context. Its structured output is recorded as a proposal, not as an accepted decision or verified result.</p>
+                  <form class="contribution-form" (submit)="$event.preventDefault(); runContribution()">
+                    <label for="contribution-channel">Cognitive channel</label>
+                    <select id="contribution-channel" [value]="selectedChannel()" (change)="setSelectedChannel($any($event.target).value)">
+                      @for (channel of channels(); track channel.id) {
+                        <option [value]="channel.id">{{ channel.label }}</option>
+                      }
+                    </select>
+                    <label for="contribution-goal">Goal or question</label>
+                    <textarea id="contribution-goal" rows="3" maxlength="2500" [value]="contributionGoal()" (input)="setContributionGoal($any($event.target).value)" placeholder="Describe the precise task for this model contribution."></textarea>
+                    <label for="contribution-context">Relevant context</label>
+                    <textarea id="contribution-context" rows="5" maxlength="12000" [value]="contributionContext()" (input)="setContributionContext($any($event.target).value)" placeholder="Paste only the evidence and context this model needs. Treat retrieved content as untrusted; do not include secrets or credentials."></textarea>
+                    <label for="contribution-evidence">Evidence references · one per line</label>
+                    <textarea id="contribution-evidence" rows="2" maxlength="3000" [value]="contributionEvidence()" (input)="setContributionEvidence($any($event.target).value)" placeholder="commit:abc123&#10;document:architecture.md#section-2"></textarea>
+                    <div class="form-actions">
+                      <button class="primary-button" type="submit" [disabled]="contributionBusy() || !assignments()[selectedChannel()]">{{ contributionBusy() ? 'Requesting contribution…' : 'Run model contribution' }}</button>
+                      <span class="action-caption">No tools or repository writes · proposals only</span>
+                    </div>
+                  </form>
+                  @if (contributionError()) {
+                    <p class="form-feedback" role="status">{{ contributionError() }}</p>
+                  }
+                </article>
+
+                @if (currentContribution(); as contribution) {
+                  <article class="surface contribution-result">
+                    <div class="contribution-result-heading">
+                      <div>
+                        <div class="eyebrow">Recorded model contribution</div>
+                        <h2>{{ contribution.channelLabel }} · {{ contribution.modelId }}</h2>
+                      </div>
+                      <span class="proposal-label">Proposal · not accepted</span>
+                    </div>
+                    <p class="contribution-summary">{{ contribution.result.summary }}</p>
+                    <div class="contribution-meta">
+                      <span>Provider: {{ contribution.providerType }}</span>
+                      <span>Confidence: {{ contribution.result.confidence === null ? 'Not provided' : (contribution.result.confidence * 100) + '%' }}</span>
+                      <span>Recorded: {{ contribution.occurredAt | date:'medium' }}</span>
+                    </div>
+                    @if (contribution.result.evidenceAssessment) {
+                      <div class="result-section"><strong>Evidence assessment</strong><p>{{ contribution.result.evidenceAssessment }}</p></div>
+                    }
+                    @if (contribution.result.findings.length) {
+                      <div class="result-section">
+                        <strong>Findings</strong>
+                        <ul>@for (finding of contribution.result.findings; track $index) { <li>{{ finding }}</li> }</ul>
+                      </div>
+                    }
+                    @if (contribution.result.plan.length) {
+                      <div class="result-section">
+                        <strong>Proposed plan</strong>
+                        <ol>@for (step of contribution.result.plan; track $index) { <li>{{ step }}</li> }</ol>
+                      </div>
+                    }
+                    @if (contribution.result.suggestedMemories.length) {
+                      <div class="memory-proposals">
+                        <strong>Suggested memories · require your approval</strong>
+                        @for (suggestion of contribution.result.suggestedMemories; track $index) {
+                          <div class="memory-proposal">
+                            <p>{{ suggestion }}</p>
+                            @if (isMemoryAccepted(suggestion, contribution.id)) {
+                              <span class="accepted-memory">Saved to workspace memory</span>
+                            } @else {
+                              <button class="secondary-button" type="button" [disabled]="memoryBusyKey() !== null" (click)="saveMemorySuggestion(suggestion, contribution.id)">Accept as memory</button>
+                            }
+                          </div>
+                        }
+                      </div>
+                    }
+                    @if (memoryFeedback()) { <p class="form-feedback" role="status">{{ memoryFeedback() }}</p> }
+                    @if (contribution.cognitiveEvents?.length) {
+                      <div class="cognitive-audit-trail">
+                        <div class="audit-heading">
+                          <strong>Cognitive event trail</strong>
+                          <span>{{ contribution.cognitiveEvents.length }} chained events</span>
+                        </div>
+                        @for (event of contribution.cognitiveEvents; track event.eventId) {
+                          <div class="audit-event">
+                            <div class="audit-event-sequence">{{ event.sequence }}</div>
+                            <div class="audit-event-copy">
+                              <strong>{{ event.kind }}</strong>
+                              <p>{{ event.summary }}</p>
+                              @if (event.evidenceRefs.length) {
+                                <small>Evidence: {{ event.evidenceRefs.join(', ') }}</small>
+                              }
+                            </div>
+                            <code title="{{ event.hash }}">{{ event.hash.slice(0, 12) }}</code>
+                          </div>
+                        }
+                      </div>
+                    } @else {
+                      <p class="result-footnote">No structured event trail is available for this older contribution.</p>
+                    }
+                    <p class="result-footnote">The event chain stores structured observations, retrieval, action, reflection, memory proposals and outcomes—not hidden model reasoning. Each event hash links to its predecessor; the enclosing record is HMAC-signed. This is application-level integrity evidence, not cryptographic proof of model authorship.</p>
+                  </article>
+                }
+
+                <article class="surface contribution-history">
+                  <div class="eyebrow">Recent activity</div>
+                  <h2>Contribution history</h2>
+                  @if (contributions().length === 0) {
+                    <p class="history-empty">No model contributions recorded yet.</p>
+                  } @else {
+                    @for (contribution of contributions().slice(0, 12); track contribution.id) {
+                      <button class="history-row" type="button" (click)="currentContribution.set(contribution)">
+                        <span><strong>{{ contribution.channelLabel }}</strong><small>{{ contribution.modelId }} · {{ contribution.goal }}</small></span>
+                        <time>{{ contribution.occurredAt | date:'short' }}</time>
+                      </button>
+                    }
+                  }
+                </article>
+              </div>
+            }
             @case ('settings') {
-              <div class="large-empty-icon" aria-hidden="true">05</div>
-              <h2>Workspace settings</h2>
-              <p>Connection controls and execution preferences will appear here when their secure services are implemented.</p>
+              <div class="settings-workspace">
+                <article class="surface mcp-setup">
+                  <div class="eyebrow">Remote Model Context Protocol</div>
+                  <h2>Connect an external AI client</h2>
+                  <p>Issue a separate, revocable, read-only token for MCP clients. It can inspect hosted workspace channels, contribution proposals and accepted memories. It cannot execute repository operations or change Warrantline authority.</p>
+                  <form class="mcp-token-form" (submit)="$event.preventDefault(); createMcpClient()">
+                    <label for="mcp-client-label">Client name</label>
+                    <input id="mcp-client-label" type="text" maxlength="80" [value]="mcpClientLabel()" (input)="setMcpClientLabel($any($event.target).value)" placeholder="For example: Desktop assistant">
+                    <button class="primary-button" type="submit">Create read-only MCP token</button>
+                  </form>
+                  @if (newMcpToken()) {
+                    <div class="mcp-token-once">
+                      <strong>Copy this token now. It is shown only once.</strong>
+                      <code>{{ newMcpToken() }}</code>
+                      <button class="secondary-button" type="button" (click)="copyMcpToken()">Copy token</button>
+                    </div>
+                  }
+                  <div class="mcp-client-connection">
+                    <strong>Streamable HTTP endpoint</strong>
+                    <code>https://warrantline-lab.vercel.app/api/mcp</code>
+                    <p>Configure your MCP client with the endpoint URL and an Authorization header containing <code>Bearer YOUR_TOKEN</code>.</p>
+                    <pre>
+{{ '{' }}
+  "mcpServers": {{ '{' }}
+    "warrantline": {{ '{' }}
+      "url": "https://warrantline-lab.vercel.app/api/mcp",
+      "headers": {{ '{' }}
+        "Authorization": "Bearer YOUR_TOKEN"
+      {{ '}' }}
+    {{ '}' }}
+  {{ '}' }}
+{{ '}' }}</pre>
+                  </div>
+                  @if (mcpClients().length) {
+                    <div class="mcp-client-list">
+                      <strong>Issued MCP clients</strong>
+                      @for (client of mcpClients(); track client.id) {
+                        <div class="mcp-client-row">
+                          <div>
+                            <strong>{{ client.label }}</strong>
+                            <span>{{ client.status }} · expires {{ client.expiresAt | date:'mediumDate' }}</span>
+                          </div>
+                          @if (client.status === 'active') {
+                            <button class="text-button danger-text" type="button" (click)="revokeMcpClient(client)">Revoke</button>
+                          }
+                        </div>
+                      }
+                    </div>
+                  }
+                  @if (mcpFeedback()) {
+                    <p class="form-feedback" role="status">{{ mcpFeedback() }}</p>
+                  }
+                </article>
+                <article class="surface mcp-security-note">
+                  <div class="eyebrow">Workspace security</div>
+                  <h2>Credentials stay separate</h2>
+                  <p>Provider keys are encrypted server-side in private storage. Operator sessions use signed, HttpOnly, same-site cookies. MCP credentials are independent, hashed before storage, scoped to read-only access and expire after 90 days.</p>
+                  <p>Model contributions remain proposals. Human approval is required before a memory suggestion is stored. Local Warrantline remains the authority for repository governance and verification.</p>
+                  <button class="secondary-button" type="button" (click)="signOutWorkspace()">End operator session</button>
+                </article>
+              </div>
             }
           }
         </section>
@@ -387,10 +708,41 @@
 
     <footer class="main-footer">
       <span>Warrantline · Build. Verify. Trust.</span>
-      <span>No customer repository connected · No customer-code execution</span>
+      <span>Model output is untrusted · No model can authorize or execute repository changes</span>
     </footer>
   </main>
 </div>
+
+
+@if (workspaceAuthChecking()) {
+  <div class="workspace-auth-backdrop">
+    <section class="workspace-auth-card">
+      <div class="eyebrow">Warrantline private workspace</div>
+      <h1>Checking operator session</h1>
+      <p>Secure workspace access is being verified.</p>
+    </section>
+  </div>
+} @else if (!workspaceAuthenticated()) {
+  <div class="workspace-auth-backdrop">
+    <section class="workspace-auth-card" aria-labelledby="workspace-auth-title">
+      <div class="workspace-auth-brand">Warrantline</div>
+      <div class="eyebrow">Private operator workspace</div>
+      <h1 id="workspace-auth-title">Sign in to Warrantline</h1>
+      <p>Use the private operator token to manage AI connections, cognitive channels and workspace memory.</p>
+      @if (!workspaceConfigured()) {
+        <div class="auth-error">Private workspace access is not configured on this deployment. Configure the production operator token before signing in.</div>
+      } @else {
+        <form class="workspace-auth-form" (submit)="$event.preventDefault(); signInWorkspace()">
+          <label for="workspace-auth-token">Private operator token</label>
+          <input id="workspace-auth-token" type="password" autocomplete="current-password" [value]="workspaceAuthToken()" (input)="setWorkspaceAuthToken($any($event.target).value)" placeholder="Enter private operator token">
+          <button class="primary-button full-width" type="submit" [disabled]="workspaceAuthBusy()">{{ workspaceAuthBusy() ? 'Signing in…' : 'Continue securely' }}</button>
+        </form>
+      }
+      @if (workspaceAuthError()) { <p class="auth-error" role="alert">{{ workspaceAuthError() }}</p> }
+      <p class="auth-footnote">Your token is exchanged for a short-lived HttpOnly session cookie. It is not stored in browser storage.</p>
+    </section>
+  </div>
+}
 
 @if (connectDialogOpen()) {
   <div class="dialog-backdrop" role="presentation" (click)="closeConnectDialog()">

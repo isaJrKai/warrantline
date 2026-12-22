@@ -21,7 +21,8 @@
     "@angular/platform-browser": "^22.0.0",
     "@vercel/sandbox": "4.0.0",
     "rxjs": "^7.8.2",
-    "zod": "^4.6.7"
+    "zod": "^4.6.7",
+    "@vercel/blob": "3.0.0"
   },
   "devDependencies": {
     "@angular/build": "^22.0.0",
