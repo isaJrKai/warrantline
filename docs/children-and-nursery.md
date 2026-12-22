@@ -83,3 +83,12 @@ wrrntline lineage revoke agent_<uuid> --reason "Compromised artifact or authorit
 ```
 
 Descendants must reference previously registered parent artifacts. Warrantline verifies parent digests, explicit child mappings, capability attenuation, expiry bounds and revocation. `doctor` replays the lineage ledger and fails on invalid history. This is signed provenance and lifecycle governance; it is not yet runtime admission or a sandbox.
+
+
+## Relationship to Warrantline cognition
+
+Warrantline's cognition subsystem is a separate Mother-owned event stream at `project-memory/cognition/events.jsonl`. It records structured observations, goals, plans, actions, decisions, reflections and memory changes. The CLI can inspect and retrieve these records; `doctor` validates the cognitive hash chain and derived memory supersession graph; the MCP surface exposes read-only status, history and recall.
+
+This does not give a child direct access to the Mother's memory. Child-specific memory isolation and authenticated mother/child messaging remain future work. When introduced, each child must receive a separate memory namespace and runtime boundary. The Mother can send approved context through a schema-validated gateway, but must not silently rewrite a child's private memory or artifact. A child's proposed learning or memory update remains evidence for review, not an automatic change to Warrantline's authority or the child's trust level.
+
+See [the cognition architecture](./cognition-architecture.md) for the planes, interfaces and remaining trust boundaries.
