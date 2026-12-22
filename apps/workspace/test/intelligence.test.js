@@ -12,6 +12,7 @@ import {
   validatePublicProviderUrl,
   validateProviderInput,
   isPublicProviderAddress,
+  hashMcpToken,
   signRecord,
   verifyRecord,
   workspaceStoragePaths
@@ -119,6 +120,15 @@ test("operator session cookies are signed, scoped and tamper-evident", () => {
   const value = cookie.split(";")[0].split("=").slice(1).join("=");
   assert.equal(hasWorkspaceSession({ headers: { cookie: "warrantline_session=" + value } }), true);
   assert.equal(hasWorkspaceSession({ headers: { cookie: "warrantline_session=" + value + "x" } }), false);
+});
+
+test("remote MCP token hashing is deterministic and one-way scoped", () => {
+  const token = "wlmcp_abcdefghijklmnopqrstuvwxyz0123456789ABCDEFG";
+  const digest = hashMcpToken(token);
+  assert.match(digest, /^[a-f0-9]{64}$/);
+  assert.equal(hashMcpToken(token), digest);
+  assert.notEqual(digest, token);
+  assert.notEqual(hashMcpToken(token + "x"), digest);
 });
 
 test("contribution and memory records carry a verifiable application signature", () => {
