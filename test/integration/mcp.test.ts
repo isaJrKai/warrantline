@@ -3,7 +3,7 @@
 // Also verifies unknown methods return -32601 and in-flight calls complete before exit.
 import { fileURLToPath } from 'node:url';
 import { describe, it, expect, beforeEach, afterEach } from 'vitest';
-import { mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
+import { lstat, mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { spawn, execSync } from 'node:child_process';
@@ -90,6 +90,16 @@ async function approvedClientInitialize(repoDir: string): Promise<object> {
   await approveMcpConnection(repoDir, identity.connectionId, 'Integration test read-only approval', 1);
   launcherCredential = await readMcpClientCredential(repoDir, identity);
   if (!launcherCredential) throw new Error('test MCP launcher credential was not enrolled');
+  if (launcherCommand) {
+    const launcherText = await readFile(launcherCommand, 'utf8');
+    expect(launcherText).not.toContain(launcherCredential);
+    expect(launcherText).toContain('WRRNTLINE_MCP_TOKEN');
+    expect(path.relative(repoDir, launcherCommand).startsWith('..')).toBe(true);
+    const launcherInfo = await lstat(launcherCommand);
+    expect(launcherInfo.isFile()).toBe(true);
+    expect(launcherInfo.isSymbolicLink()).toBe(false);
+    expect(launcherInfo.mode & 0o077).toBe(0);
+  }
   return {
     jsonrpc: '2.0',
     id: 1,
