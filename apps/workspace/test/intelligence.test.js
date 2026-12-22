@@ -2,6 +2,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import {
   COGNITIVE_CHANNELS,
+  containsLikelySecret,
   encryptSecret,
   decryptSecret,
   issueSessionCookie,
@@ -15,6 +16,14 @@ import {
 process.env.WARRANTLINE_CONSOLE_TOKEN = "workspace-test-operator-token-0123456789";
 process.env.WARRANTLINE_CONNECTIONS_ENCRYPTION_KEY = "unit-test-encryption-key-0123456789-abcdefghijklmnopqrstuvwxyz";
 process.env.WARRANTLINE_COGNITION_SIGNING_KEY = "unit-test-cognition-signing-key-0123456789-abcdefghijklmnopqrstuvwxyz";
+
+test("model contribution input rejects common credential formats", () => {
+  assert.equal(containsLikelySecret("Analyse this design proposal."), false);
+  assert.equal(containsLikelySecret("OPENAI_API_KEY=sk-abcdefghijklmnopqrstuvwxyz0123456789"), true);
+  assert.equal(containsLikelySecret("Authorization: Bearer abcdefghijklmnopqrstuvwxyz012345"), true);
+  assert.equal(containsLikelySecret("postgresql://alice:supersecretpassword@db.example.com/app"), true);
+  assert.equal(containsLikelySecret("-----BEGIN PRIVATE KEY-----"), true);
+});
 
 test("provider API credentials round-trip through authenticated encryption", () => {
   const secret = "nvidia-test-api-key-0123456789";
