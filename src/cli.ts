@@ -44,6 +44,7 @@ import { checkWombContract, registerWombContract, verifyWombContract, formatWomb
 import { recordCognitiveTrace, readCognitiveEvents } from './cognition/store.js';
 import { rememberMemory, correctMemory, recallMemories } from './memory/episodic.js';
 import { getCognitionSnapshot, formatCognitionSnapshot } from './cognition/facade.js';
+import { ingestGovernanceEvents } from './cognition/ingest.js';
 import type { CognitiveMemoryType, CognitiveTraceKind } from './cognition/schema.js';
 import { appendLedger, nextEventId } from './services/ledger.js';
 import { replayLineageRegistrations } from './core/lineage.js';
@@ -1150,6 +1151,23 @@ program
 // wrrntline cognition — auditable cognitive traces and persistent memory (Phase 0).
 const cognition = program.command('cognition')
   .description('record cognitive activity and manage persistent Mother memory');
+cognition
+  .command('ingest')
+  .description('project selected governance ledger events into Mother cognition; safe and idempotent')
+  .action(async () => {
+    try {
+      const result = await ingestGovernanceEvents(process.cwd());
+      console.log('Governance observations ingested.');
+      console.log('  ledger events scanned: ' + result.ledgerEventsScanned);
+      console.log('  supported governance events: ' + result.supportedEvents);
+      console.log('  newly imported: ' + result.importedEvents);
+      console.log('  already imported: ' + result.alreadyImportedEvents);
+    } catch (err) {
+      console.error('ERROR cognition ingest: ' + (err as Error).message);
+      process.exit(1);
+    }
+  });
+
 
 cognition
   .command('status')
