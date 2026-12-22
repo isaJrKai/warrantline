@@ -201,7 +201,7 @@ export async function blobWrite(pathname, value, allowOverwrite = true) {
     addRandomSuffix: false,
     allowOverwrite,
     contentType: "application/json; charset=utf-8",
-    cacheControlMaxAge: 0
+    cacheControlMaxAge: 60
   });
 }
 
