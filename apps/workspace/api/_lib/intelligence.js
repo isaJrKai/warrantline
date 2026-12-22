@@ -127,7 +127,11 @@ export function readBody(req, maxBytes = 32 * 1024) {
 }
 
 function encryptionKey() {
-  return createHash("sha256").update("warrantline-provider-v1\0").update(operatorSecret()).digest();
+  const secret = process.env.WARRANTLINE_CONNECTIONS_ENCRYPTION_KEY;
+  if (typeof secret !== "string" || secret.length < 40) {
+    throw new Error("Provider credential encryption is not configured on this deployment.");
+  }
+  return createHash("sha256").update("warrantline-provider-v1\0").update(secret).digest();
 }
 
 export function encryptSecret(plaintext) {
