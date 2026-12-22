@@ -1,28 +1,11 @@
 import { randomUUID, createHash } from "node:crypto";
 import {
-  COGNITIVE_CHANNELS, PATHS, blobRead, blobWrite, buildCognitiveEventLog, getProvider, json, listPrivate,
+  COGNITIVE_CHANNELS, PATHS, blobRead, blobWrite, buildCognitiveEventLog, containsLikelySecret, getProvider, json, listPrivate,
   methodNotAllowed, readBody, requireSameOrigin, requireSession,
   signRecord, validatePublicProviderUrl, requestProviderJson, verifyRecord
 } from "./_lib/intelligence.js";
 
 export const config = { maxDuration: 60 };
-
-const SENSITIVE_INPUT_PATTERNS = [
-  /-----BEGIN (?:RSA |EC |OPENSSH |DSA )?PRIVATE KEY-----/i,
-  /\bsk-[A-Za-z0-9_-]{20,}\b/,
-  /\bnvapi-[A-Za-z0-9_-]{20,}\b/i,
-  /\bhf_[A-Za-z0-9]{20,}\b/,
-  /\b(?:ghp|github_pat)_[A-Za-z0-9_]{20,}\b/,
-  /\beyJ[A-Za-z0-9_-]{10,}\.[A-Za-z0-9_-]{10,}\.[A-Za-z0-9_-]{10,}\b/,
-  /\bAKIA[0-9A-Z]{16}\b/,
-  /\bBearer\s+[A-Za-z0-9._~+/=-]{20,}/i,
-  /\b(?:postgres(?:ql)?|mysql|mongodb(?:\+srv)?):\/\/[^:\s]+:[^@\s]+@/i,
-  /\b(?:api[_-]?key|password|passwd|client[_-]?secret)\s*[:=]\s*["']?[A-Za-z0-9_./+=-]{12,}/i
-];
-
-export function containsLikelySecret(value) {
-  return SENSITIVE_INPUT_PATTERNS.some((pattern) => pattern.test(value));
-}
 
 function boundedText(value, max, label, required = false) {
   if (typeof value !== "string") {
