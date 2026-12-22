@@ -78,13 +78,23 @@ export default async function handler(req, res) {
   if (req.method === "DELETE") {
     try {
       const body = readBody(req, 2048);
-      const tokenHash = typeof body.tokenHash === "string" ? body.tokenHash : "";
-      if (!/^[a-f0-9]{64}$/.test(tokenHash)) throw new Error("Invalid MCP credential reference.");
-      const existing = await blobRead(tokenPath(tokenHash));
-      if (!existing || !verifyRecord(existing)) throw new Error("MCP credential not found or failed integrity verification.");
+      const clientId = typeof body.clientId === "string" ? body.clientId : "";
+      if (!/^[a-f0-9]{24}$/.test(clientId)) throw new Error("Invalid MCP credential reference.");
+      const blobs = await listPrivate(PATHS.MCP_CLIENT_PREFIX, 100);
+      let pathname = "";
+      let existing = null;
+      for (const item of blobs) {
+        const candidate = await blobRead(item.pathname);
+        if (verifyRecord(candidate) && candidate.id === clientId) {
+          pathname = item.pathname;
+          existing = candidate;
+          break;
+        }
+      }
+      if (!existing || !pathname) throw new Error("MCP credential not found or failed integrity verification.");
       const { hash, signature, ...unsigned } = existing;
       const revoked = signRecord({ ...unsigned, status: "revoked", revokedAt: new Date().toISOString() });
-      await blobWrite(tokenPath(tokenHash), revoked, true);
+      await blobWrite(pathname, revoked, true);
       return json(res, 200, { revoked: true, clientId: existing.id });
     } catch (error) {
       return json(res, 400, { error: (error?.message || "Could not revoke the MCP credential.").slice(0, 200) });
