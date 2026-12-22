@@ -47,8 +47,12 @@ All routes other than the health endpoint require an authenticated workspace ses
 | `GET /api/contributions` | Read recent signed contribution records |
 | `GET /api/memories` | Read accepted hosted workspace memories |
 | `POST /api/memories` | Explicitly accept and store a memory proposal |
+| `GET /api/mcp-credentials` | List read-only MCP client metadata |
+| `POST /api/mcp-credentials` | Issue a one-time 90-day read-only MCP token |
+| `DELETE /api/mcp-credentials` | Revoke a client token |
+| `POST /api/mcp` | Streamable HTTP MCP JSON-RPC endpoint (read-only tools) |
 
-Provider endpoints must use public HTTPS hostnames on the standard port. Local, IP-literal and plaintext HTTP targets are rejected. No provider endpoint receives Warrantline signing keys, governance authority, arbitrary tools or a repository execution interface.
+Provider endpoints must use public HTTPS hostnames on the standard port. Local, IP-literal and plaintext HTTP targets are rejected. Before each upstream request, DNS answers are checked against private/reserved ranges and the TLS connection is pinned to a validated public address to prevent DNS rebinding. No provider endpoint receives Warrantline signing keys, governance authority, arbitrary tools or a repository execution interface.
 
 ## Remote MCP endpoint
 
@@ -108,7 +112,8 @@ The developer view remains separate. It offers six fixed checks against Warrantl
 - Model output is untrusted. There is no automatic code execution, policy change, task acceptance, key issuance or authority mutation from a model response.
 - Hosted workspace memories and contributions are stored separately from the local repository's hash-chained cognition stream. An explicit, auditable synchronization/import mechanism is a future integration.
 - The hosted workspace currently uses the existing shared operator token rather than multi-user accounts or role-based access control.
-- Custom compatible endpoints are validated as public HTTPS origins, but the operator must still choose a trusted endpoint and model.
+- Custom compatible endpoints are validated as public HTTPS origins and DNS answers are pinned to public addresses, but the operator must still choose a trusted endpoint and model.
+- Vercel Firewall rejected an IP-keyed login rate-limit rule because the current plan does not include that rate-limit key. Add a platform-level rule after the Vercel plan supports it; do not treat application-instance throttling as a substitute.
 - Provider credentials encrypted under one `WARRANTLINE_CONNECTIONS_ENCRYPTION_KEY` cannot be decrypted after that key is lost or rotated. Back up the key securely before changing it; re-enter provider keys after a deliberate rotation. Hosted contribution and memory signatures also rely on `WARRANTLINE_COGNITION_SIGNING_KEY`; preserve it so existing records remain verifiable.
 - Private Blob is persistent storage, not a backup system. Configure a backup policy before treating it as the only durable copy of critical records.
 
