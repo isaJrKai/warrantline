@@ -67,5 +67,5 @@ export const CognitiveEventSchema = z.object({
 export type CognitiveEvent = z.infer<typeof CognitiveEventSchema>;
 export type CognitiveEventDraft = Omit<
   CognitiveEvent,
-  'event_id' | 'sequence' | 'previous_hash' | 'hash'
+  'schema_version' | 'event_id' | 'sequence' | 'previous_hash' | 'hash'
 >;
