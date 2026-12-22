@@ -2,7 +2,7 @@ import { randomUUID, createHash } from "node:crypto";
 import {
   COGNITIVE_CHANNELS, PATHS, blobRead, blobWrite, buildCognitiveEventLog, getProvider, json, listPrivate,
   methodNotAllowed, readBody, requireSameOrigin, requireSession,
-  signRecord, validatePublicProviderUrl, verifyRecord
+  signRecord, validatePublicProviderUrl, requestProviderJson, verifyRecord
 } from "./_lib/intelligence.js";
 
 export const config = { maxDuration: 60 };
@@ -119,7 +119,7 @@ export default async function handler(req, res) {
       retrieved_memories: retrievedMemories.map((memory) => ({ id: memory.id, summary: memory.summary }))
     };
     const inputFingerprint = createHash("sha256").update(JSON.stringify(userPayload)).digest("hex");
-    const upstream = await fetch(endpoint, {
+    const upstream = await requestProviderJson(endpoint, {
       method: "POST",
       headers: {
         authorization: "Bearer " + provider.apiKey,
@@ -130,20 +130,19 @@ export default async function handler(req, res) {
         model,
         messages: [
           { role: "system", content: system },
-          { role: "user", content: "Analyse this bounded input and return the required JSON.\n" + JSON.stringify(userPayload) }
+          { role: "user", content: "Analyse this bounded input and return the required JSON.\\n" + JSON.stringify(userPayload) }
         ],
         temperature: 0.2,
         max_tokens: 1400,
         response_format: { type: "json_object" }
       }),
-      signal: AbortSignal.timeout(50000),
-      redirect: "error"
+      timeoutMs: 50000,
+      maxBytes: 2 * 1024 * 1024
     });
     if (!upstream.ok) {
-      const status = upstream.status;
-      return json(res, 502, { error: "Model provider returned HTTP " + status + ". Check the selected model and provider compatibility." });
+      return json(res, 502, { error: "Model provider returned HTTP " + upstream.status + ". Check the selected model and provider compatibility." });
     }
-    const completion = await upstream.json();
+    const completion = upstream.payload;
     const raw = completion?.choices?.[0]?.message?.content;
     const result = parseModelJson(Array.isArray(raw) ? raw.map((part) => part?.text || "").join("\n") : raw);
     if (containsLikelySecret(JSON.stringify(result))) {
