@@ -19,6 +19,10 @@ import { workers } from '../commands/workers.js';
 import { leaseList } from '../commands/lease.js';
 import { computeGrowth, formatGrowthText } from '../commands/growth.js';
 import { gate } from '../commands/gate.js';
+import { getCognitionSnapshot, formatCognitionSnapshot } from '../cognition/facade.js';
+import { readCognitiveEvents } from '../cognition/store.js';
+import { recallMemories } from '../memory/episodic.js';
+import type { CognitiveMemoryType } from '../cognition/schema.js';
 import { WARRANTLINE_VERSION } from '../version.js';
 
 const SERVER_VERSION = WARRANTLINE_VERSION;
@@ -223,14 +227,99 @@ const TOOLS: ToolDef[] = [
       return formatGrowthText(g);
     },
   },
+  {
+    name: 'cognition_status',
+    description: 'Verify and summarize Warrantline cognitive event and memory integrity. This is a read-only view; it does not invoke a model or change memory.',
+    inputSchema: { type: 'object', properties: {}, additionalProperties: false },
+    handler: async (_args, repoRoot) => {
+      const snapshot = await getCognitionSnapshot(repoRoot);
+      return formatCognitionSnapshot(snapshot);
+    },
+  },
+  {
+    name: 'cognition_history',
+    description: 'Inspect recent structured cognitive event summaries and evidence references. Hidden model reasoning and raw memory details are not exposed.',
+    inputSchema: {
+      type: 'object',
+      properties: {
+        session_id: { type: 'string', maxLength: 128 },
+        agent_id: { type: 'string', maxLength: 128 },
+        limit: { type: 'integer', minimum: 1, maximum: 200 },
+      },
+      additionalProperties: false,
+    },
+    handler: async (args, repoRoot) => {
+      if (args.session_id !== undefined && typeof args.session_id !== 'string') {
+        throw new Error('session_id must be a string');
+      }
+      if (args.agent_id !== undefined && typeof args.agent_id !== 'string') {
+        throw new Error('agent_id must be a string');
+      }
+      const limit = args.limit === undefined ? 20 : args.limit;
+      if (typeof limit !== 'number' || !Number.isInteger(limit) || limit < 1 || limit > 200) {
+        throw new Error('limit must be an integer between 1 and 200');
+      }
+      const events = (await readCognitiveEvents(repoRoot))
+        .filter(event => args.session_id === undefined || event.session_id === args.session_id)
+        .filter(event => args.agent_id === undefined || event.agent_id === args.agent_id)
+        .slice(-limit);
+      if (events.length === 0) return 'No cognitive events found.';
+      return events.map(event => [
+        event.sequence + '  ' + event.occurred_at + '  ' + event.kind,
+        'agent: ' + event.agent_id + '  session: ' + event.session_id,
+        event.summary,
+        event.evidence_refs.length > 0 ? 'evidence: ' + event.evidence_refs.join(', ') : '',
+        'event hash: ' + event.hash,
+      ].filter(Boolean).join('\n')).join('\n\n');
+    },
+  },
+  {
+    name: 'cognition_recall',
+    description: 'Retrieve active cognitive memories using deterministic lexical matching. Returns concise summaries and evidence references only.',
+    inputSchema: {
+      type: 'object',
+      properties: {
+        query: { type: 'string', minLength: 1, maxLength: 2000 },
+        agent_id: { type: 'string', maxLength: 128 },
+        memory_type: { type: 'string', enum: ['episodic', 'semantic', 'procedural'] },
+        limit: { type: 'integer', minimum: 1, maximum: 50 },
+      },
+      required: ['query'],
+      additionalProperties: false,
+    },
+    handler: async (args, repoRoot) => {
+      if (typeof args.query !== 'string') throw new Error('query must be a string');
+      if (args.agent_id !== undefined && typeof args.agent_id !== 'string') {
+        throw new Error('agent_id must be a string');
+      }
+      if (args.memory_type !== undefined && typeof args.memory_type !== 'string') {
+        throw new Error('memory_type must be a string');
+      }
+      const limit = args.limit === undefined ? 8 : args.limit;
+      if (typeof limit !== 'number' || !Number.isInteger(limit) || limit < 1 || limit > 50) {
+        throw new Error('limit must be an integer between 1 and 50');
+      }
+      const matches = await recallMemories(repoRoot, args.query, {
+        agentId: args.agent_id as string | undefined,
+        type: args.memory_type as CognitiveMemoryType | undefined,
+        limit,
+      });
+      if (matches.length === 0) return 'No active cognitive memories matched the query.';
+      return matches.map(match => [
+        '[' + match.memory.memoryId + '] ' + match.memory.type + ' score=' + match.score,
+        match.memory.summary,
+        match.memory.evidenceRefs.length > 0 ? 'evidence: ' + match.memory.evidenceRefs.join(', ') : '',
+      ].filter(Boolean).join('\n')).join('\n\n');
+    },
+  },
 ];
 
-// Read-only is an explicit allowlist: any newly added tool is non-read-only
+ // Read-only is an explicit allowlist: any newly added tool is non-read-only
 // until reviewed and deliberately classified here.
 const READ_ONLY_TOOLS = new Set([
   'list_tasks', 'get_task', 'status', 'stale', 'conflicts', 'doctor',
   'search_events', 'search_files', 'next_task', 'project_done', 'list_workers',
-  'lease_list', 'gate', 'growth_summary',
+  'lease_list', 'gate', 'growth_summary', 'cognition_status', 'cognition_history', 'cognition_recall',
 ]);
 
 function toolListResult() {
