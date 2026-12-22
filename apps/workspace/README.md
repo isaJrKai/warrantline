@@ -33,7 +33,7 @@ A contribution is a **proposal**, not an accepted Warrantline decision, verifica
 
 ## API surface
 
-All routes other than the health endpoint require an authenticated workspace session and same-origin mutation requests:
+Operator workspace APIs require a signed workspace session and same-origin mutation requests. The public MCP transport is the exception: it requires its own scoped bearer token on every request.
 
 | Route | Purpose |
 |---|---|
