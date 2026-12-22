@@ -16,11 +16,12 @@ export function workspaceStoragePaths(vercelEnv = process.env.VERCEL_ENV) {
     PROVIDER_PREFIX: root + "providers/",
     CHANNEL_PREFIX: root + "channels/",
     CONTRIBUTION_PREFIX: root + "contributions/",
-    MEMORY_PREFIX: root + "memories/"
+    MEMORY_PREFIX: root + "memories/",
+    MCP_CLIENT_PREFIX: root + "mcp-clients/"
   };
 }
 
-const { PROVIDER_PREFIX, CHANNEL_PREFIX, CONTRIBUTION_PREFIX, MEMORY_PREFIX } = workspaceStoragePaths();
+const { PROVIDER_PREFIX, CHANNEL_PREFIX, CONTRIBUTION_PREFIX, MEMORY_PREFIX, MCP_CLIENT_PREFIX } = workspaceStoragePaths();
 
 export const PROVIDER_DEFAULTS = {
   nvidia: { label: "NVIDIA NIM", baseUrl: "https://integrate.api.nvidia.com/v1" },
@@ -384,6 +385,10 @@ function cognitionSigningSecret() {
   return value;
 }
 
+export function hashMcpToken(token) {
+  return createHash("sha256").update("warrantline-mcp-client-v1\\0").update(token).digest("hex");
+}
+
 export function signRecord(value) {
   const hash = createHash("sha256").update(canonicalJson(value)).digest("hex");
   const signature = createHmac("sha256", cognitionSigningSecret()).update("warrantline-record-v1:" + hash).digest("hex");
@@ -480,4 +485,4 @@ export function verifyCognitiveEventLog(events) {
   return true;
 }
 
-export const PATHS = { PROVIDER_PREFIX, CHANNEL_PREFIX, CONTRIBUTION_PREFIX, MEMORY_PREFIX };
+export const PATHS = { PROVIDER_PREFIX, CHANNEL_PREFIX, CONTRIBUTION_PREFIX, MEMORY_PREFIX, MCP_CLIENT_PREFIX };
