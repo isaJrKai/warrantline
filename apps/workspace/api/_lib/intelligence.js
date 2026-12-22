@@ -4,10 +4,21 @@ import { get, list, put } from "@vercel/blob";
 
 const SESSION_COOKIE = "warrantline_session";
 const SESSION_TTL_SECONDS = 8 * 60 * 60;
-const PROVIDER_PREFIX = "warrantline/providers/";
-const CHANNEL_PREFIX = "warrantline/channels/";
-const CONTRIBUTION_PREFIX = "warrantline/contributions/";
-const MEMORY_PREFIX = "warrantline/memories/";
+
+export function workspaceStoragePaths(vercelEnv = process.env.VERCEL_ENV) {
+  // Keep existing production records stable. Preview and local/development data
+  // use distinct namespaces even though Vercel Blob credentials are project-wide.
+  const scope = vercelEnv === "production" ? "" : vercelEnv === "preview" ? "preview/" : "development/";
+  const root = "warrantline/" + scope;
+  return {
+    PROVIDER_PREFIX: root + "providers/",
+    CHANNEL_PREFIX: root + "channels/",
+    CONTRIBUTION_PREFIX: root + "contributions/",
+    MEMORY_PREFIX: root + "memories/"
+  };
+}
+
+const { PROVIDER_PREFIX, CHANNEL_PREFIX, CONTRIBUTION_PREFIX, MEMORY_PREFIX } = workspaceStoragePaths();
 
 export const PROVIDER_DEFAULTS = {
   nvidia: { label: "NVIDIA NIM", baseUrl: "https://integrate.api.nvidia.com/v1" },
