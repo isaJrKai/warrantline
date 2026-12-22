@@ -48,8 +48,11 @@ function isJsonRpcRequest(value: unknown): value is JsonRpcRequest {
   if (typeof value.method !== 'string' || value.method.length < 1 || value.method.length > 128) return false;
   if (Object.prototype.hasOwnProperty.call(value, 'id')) {
     const id = value.id;
-    if (typeof id !== 'string'
-      && (typeof id !== 'number' || !Number.isFinite(id))) return false;
+    if (typeof id === 'string') {
+      if (id.length > 128) return false;
+    } else if (typeof id !== 'number' || !Number.isFinite(id)) {
+      return false;
+    }
   }
   if (Object.prototype.hasOwnProperty.call(value, 'params') && !isRecord(value.params)) return false;
   return true;
@@ -564,7 +567,7 @@ export async function runMcpServer(repoRoot: string): Promise<void> {
       // Notifications have no response by JSON-RPC convention. Requests receive
       // a retryable overload error rather than extending the promise queue.
       if (id !== null) {
-        sendMessage({
+        void sendMessage({
           jsonrpc: '2.0',
           id,
           error: { code: -32000, message: 'server busy: pending MCP request limit reached; retry later' },
@@ -633,7 +636,7 @@ export async function runMcpServer(repoRoot: string): Promise<void> {
           }
           await recordMcpClientSeen(repoRoot, identity);
           clientIdentity = identity;
-          sendMessage({
+          await sendMessage({
             jsonrpc: '2.0',
             id,
             result: {
@@ -659,7 +662,7 @@ export async function runMcpServer(repoRoot: string): Promise<void> {
             : { allowed: false as const, decision: { allowed: false, status: 'BLOCKED' as const, reason: supportedAdmissionPlatform ? 'MCP initialize with clientInfo is required' : 'MCP admission is unavailable on this platform; native operator approval and protected credential storage are not implemented' } };
           if (!guarded.allowed) {
             await auditDenial('tools/list', guarded.decision.reason);
-            sendMessage({
+            await sendMessage({
               jsonrpc: '2.0',
               id,
               result: { tools: [], _meta: { wrrntline: { status: guarded.decision.status, reason: guarded.decision.reason } } },
@@ -684,7 +687,7 @@ export async function runMcpServer(repoRoot: string): Promise<void> {
             : { allowed: false as const, decision: { allowed: false, status: 'BLOCKED' as const, reason: supportedAdmissionPlatform ? 'MCP initialize with clientInfo is required' : 'MCP admission is unavailable on this platform; native operator approval and protected credential storage are not implemented' } };
           if (!guarded.allowed) {
             await auditDenial('tools/call', guarded.decision.reason, name);
-            sendMessage({
+            await sendMessage({
               jsonrpc: '2.0',
               id,
               result: {
@@ -703,7 +706,7 @@ export async function runMcpServer(repoRoot: string): Promise<void> {
       }
       default:
         if (!isNotification) {
-          sendMessage({
+          void sendMessage({
             jsonrpc: '2.0',
             id,
             error: { code: -32601, message: `method not found: ${req.method}` },
