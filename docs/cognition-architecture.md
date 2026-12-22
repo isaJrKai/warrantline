@@ -44,6 +44,7 @@ Governance ledger + policy + trust roots remain separate.
 
 ### Local CLI
 
+- `wrrntline cognition ingest` — projects a conservative allowlist of governance events (task acceptance/rejection, verification outcomes, decision transitions, child lifecycle/capability and lineage changes, Womb verification) into Mother's separate observation stream. The original event ID is retained as a source reference. Ingestion is idempotent and can be safely repeated; it never writes to the governance ledger. Arbitrary reasons, claims, prompts and payloads are not copied.
 - `wrrntline cognition status` — validates the event stream and memory supersession graph, then summarizes counts.
 - `wrrntline cognition trace` — appends a structured observation, goal, plan, action, decision or reflection.
 - `wrrntline cognition remember` — appends an episodic, semantic or procedural memory.
@@ -68,6 +69,7 @@ No MCP cognition tool writes memory, invokes a model, changes policy, issues key
 ## Record and memory semantics
 
 - Every event is schema-validated, size-bounded, sequenced and linked to its predecessor hash.
+- Governance ingestion uses an explicit event-type allowlist, source event IDs and the repository lock to prevent duplicate projection on repeat or concurrent runs. The cognitive observation is a derived summary; the original signed governance event remains authoritative.
 - Appends are serialized with the existing repository lock.
 - Memory state is rebuilt from `memory_written` events; no mutable memory index is authoritative.
 - Corrections append a new record and supersede the former record. Prior content remains inspectable.
@@ -92,4 +94,4 @@ No MCP cognition tool writes memory, invokes a model, changes policy, issues key
 5. **Nursery integration:** assign each child a separate memory namespace and isolated runtime. Parent/child communication passes through authenticated, schema-validated messages; no shared writable memory.
 6. **Runtime admission and isolation:** authenticate the running instance, enforce capabilities at each privileged operation, and bind inputs, outputs, process identity and artifact digests to the audit trail.
 
-Warrantline's cognition is therefore an auditable substrate and a controlled set of services today—not yet an autonomous general reasoning engine.
+Warrantline's cognition now has a bounded perception/ingestion path from the governance ledger, persistent memory and read-only inspection. It remains an auditable cognitive substrate—not yet an autonomous general reasoning engine.
