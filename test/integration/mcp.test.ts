@@ -13,6 +13,7 @@ import { dashboardHtml } from '../../src/commands/dashboard-html.js';
 
 import { cliRunner, cliRunnerArgv, setupTask } from '../helpers.js';
 const previousConfig = process.env.WRRNTLINE_CONFIG_DIR;
+let launcherCredential: string | undefined;
 const CLI_DIR = path.resolve(fileURLToPath(new URL('.', import.meta.url)), '../..');
 
 interface McpResponse {
@@ -36,7 +37,12 @@ async function mcpExchange(repoDir: string, requests: object[], secretToCheck?: 
   return new Promise((resolve, reject) => {
     const runnerArgv = cliRunnerArgv();
     const child = spawn(runnerArgv[0]!, [...runnerArgv.slice(1), 'mcp'], {
-      cwd: repoDir, stdio: ['pipe', 'pipe', 'pipe'], timeout: 60000,
+      cwd: repoDir,
+      stdio: ['pipe', 'pipe', 'pipe'],
+      timeout: 60000,
+      env: launcherCredential
+        ? { ...process.env, WRRNTLINE_MCP_TOKEN: launcherCredential }
+        : { ...process.env },
     });
     let stdout = '';
     let stderr = '';
@@ -66,10 +72,13 @@ describe('Stage 5: wrrntline mcp (stdio JSON-RPC)', () => {
     await recordMcpClientSeen(repoDir, identity);
     await enrollMcpClient(repoDir, identity.connectionId, 'Integration test client enrollment');
     await approveMcpConnection(repoDir, identity.connectionId, 'Integration test read-only approval', 1);
+    launcherCredential = await readMcpClientCredential(repoDir, identity);
+    if (!launcherCredential) throw new Error('test MCP launcher credential was not enrolled');
     return { jsonrpc: '2.0', id: 1, method: 'initialize', params: { protocolVersion: '2025-06-18', clientInfo } };
   }
 
   beforeEach(async () => {
+    launcherCredential = undefined;
     repoDir = await makeTempRepo();
     configDir = await mkdtemp(path.join(tmpdir(), 'wrrntline-config-'));
     process.env.WRRNTLINE_CONFIG_DIR = configDir;
@@ -78,6 +87,7 @@ describe('Stage 5: wrrntline mcp (stdio JSON-RPC)', () => {
   });
 
   afterEach(async () => {
+    launcherCredential = undefined;
     if (previousConfig === undefined) delete process.env.WRRNTLINE_CONFIG_DIR;
     else process.env.WRRNTLINE_CONFIG_DIR = previousConfig;
     await Promise.all([rm(repoDir, { recursive: true, force: true }), rm(configDir, { recursive: true, force: true })]);
