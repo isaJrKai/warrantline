@@ -1,0 +1,59 @@
+import test from "node:test";
+import assert from "node:assert/strict";
+import {
+  COGNITIVE_CHANNELS,
+  encryptSecret,
+  decryptSecret,
+  issueSessionCookie,
+  hasWorkspaceSession,
+  validatePublicProviderUrl,
+  validateProviderInput,
+  signRecord,
+  verifyRecord
+} from "../api/_lib/intelligence.js";
+
+process.env.WARRANTLINE_CONSOLE_TOKEN = "workspace-test-operator-token-0123456789";
+process.env.WARRANTLINE_CONNECTIONS_ENCRYPTION_KEY = "unit-test-encryption-key-0123456789-abcdefghijklmnopqrstuvwxyz";
+
+test("provider API credentials round-trip through authenticated encryption", () => {
+  const secret = "nvidia-test-api-key-0123456789";
+  const encrypted = encryptSecret(secret);
+  assert.notEqual(encrypted, secret);
+  assert.equal(decryptSecret(encrypted), secret);
+  assert.throws(() => decryptSecret(encrypted.slice(0, -2) + "xx"));
+});
+
+test("provider endpoint validation rejects plaintext, local and IP-literal endpoints", () => {
+  assert.equal(validatePublicProviderUrl("https://integrate.api.nvidia.com/v1").hostname, "integrate.api.nvidia.com");
+  assert.throws(() => validatePublicProviderUrl("http://example.com/v1"));
+  assert.throws(() => validatePublicProviderUrl("https://localhost/v1"));
+  assert.throws(() => validatePublicProviderUrl("https://127.0.0.1/v1"));
+  assert.throws(() => validatePublicProviderUrl("https://169.254.169.254/latest"));
+  assert.throws(() => validatePublicProviderUrl("https://example.com:8443/v1"));
+});
+
+test("NVIDIA is the default provider and generic compatible endpoints stay available", () => {
+  const nvidia = validateProviderInput({ providerType: "nvidia", model: "meta/llama-model" });
+  assert.equal(nvidia.baseUrl, "https://integrate.api.nvidia.com/v1");
+  const compatible = validateProviderInput({
+    providerType: "compatible",
+    baseUrl: "https://models.example.com/v1",
+    model: "open-model"
+  });
+  assert.equal(compatible.baseUrl, "https://models.example.com/v1");
+  assert.equal(COGNITIVE_CHANNELS.length, 6);
+  assert.throws(() => validateProviderInput({ providerType: "unknown", model: "x" }));
+});
+
+test("operator session cookies are signed, scoped and tamper-evident", () => {
+  const cookie = issueSessionCookie(process.env.WARRANTLINE_CONSOLE_TOKEN);
+  const value = cookie.split(";")[0].split("=").slice(1).join("=");
+  assert.equal(hasWorkspaceSession({ headers: { cookie: "warrantline_session=" + value } }), true);
+  assert.equal(hasWorkspaceSession({ headers: { cookie: "warrantline_session=" + value + "x" } }), false);
+});
+
+test("contribution and memory records carry a verifiable application signature", () => {
+  const record = signRecord({ id: "record-1", kind: "model_contribution", summary: "A bounded proposal." });
+  assert.equal(verifyRecord(record), true);
+  assert.equal(verifyRecord({ ...record, summary: "Tampered." }), false);
+});
