@@ -25,7 +25,7 @@ Six roles can be assigned independently:
 - **Review** — challenge proposals and identify defects or missing tests.
 - **Memory curation** — suggest durable lessons for human review.
 
-Each contribution uses a bounded goal, context and optional evidence references. The model is instructed to return a structured JSON result containing a summary, findings, a proposed plan, evidence assessment, confidence and suggested memories. Retrieved workspace memories are selected by deterministic lexical overlap and are explicitly treated as untrusted context.
+Each contribution uses a bounded goal, context and optional evidence references. Common API keys, bearer tokens, private-key blocks and credential-bearing database URLs are rejected at the model-input boundary. The model is instructed to return a structured JSON result containing a summary, findings, a proposed plan, evidence assessment, confidence and suggested memories. Retrieved workspace memories are selected by deterministic lexical overlap and are explicitly treated as untrusted context.
 
 Model contributions are stored as separate records in private Blob storage. Each record includes provider/model identity, timestamp, channel, evidence references, an input fingerprint, output, SHA-256 digest and an application HMAC. This is application-level audit evidence; it does not prove which model actually produced the content and must not be represented as provider attestation.
 
