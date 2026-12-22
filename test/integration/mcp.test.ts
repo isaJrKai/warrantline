@@ -14,6 +14,7 @@ import { dashboardHtml } from '../../src/commands/dashboard-html.js';
 import { cliRunner, cliRunnerArgv, setupTask } from '../helpers.js';
 const previousConfig = process.env.WRRNTLINE_CONFIG_DIR;
 let launcherCredential: string | undefined;
+let launcherCommand: string | undefined;
 const CLI_DIR = path.resolve(fileURLToPath(new URL('.', import.meta.url)), '../..');
 
 interface McpResponse {
@@ -36,14 +37,13 @@ async function makeTempRepo(): Promise<string> {
 async function mcpExchange(repoDir: string, requests: object[], secretToCheck?: string): Promise<McpResponse[]> {
   return new Promise((resolve, reject) => {
     const runnerArgv = cliRunnerArgv();
-    const child = spawn(runnerArgv[0]!, [...runnerArgv.slice(1), 'mcp'], {
-      cwd: repoDir,
-      stdio: ['pipe', 'pipe', 'pipe'],
-      timeout: 60000,
-      env: launcherCredential
-        ? { ...process.env, WRRNTLINE_MCP_TOKEN: launcherCredential }
-        : { ...process.env },
-    });
+    const child = launcherCommand
+      ? spawn(launcherCommand, [], {
+          cwd: repoDir, stdio: ['pipe', 'pipe', 'pipe'], timeout: 60000,
+        })
+      : spawn(runnerArgv[0]!, [...runnerArgv.slice(1), 'mcp'], {
+          cwd: repoDir, stdio: ['pipe', 'pipe', 'pipe'], timeout: 60000,
+        });
     let stdout = '';
     let stderr = '';
     child.stdout?.on('data', d => { stdout += d.toString(); });
@@ -70,7 +70,12 @@ describe('Stage 5: wrrntline mcp (stdio JSON-RPC)', () => {
     const clientInfo = { name: 'Warrantline Integration Client', version: '1.0.0' };
     const identity = identifyMcpClient(clientInfo, '2025-06-18');
     await recordMcpClientSeen(repoDir, identity);
-    await enrollMcpClient(repoDir, identity.connectionId, 'Integration test client enrollment');
+    const runnerArgv = cliRunnerArgv();
+    const launcherSetup = runnerArgv[0] === 'node' && runnerArgv[1]
+      ? { cliEntrypoint: runnerArgv[1] }
+      : {};
+    const enrollment = await enrollMcpClient(repoDir, identity.connectionId, 'Integration test client enrollment', launcherSetup);
+    launcherCommand = enrollment.launcherPath;
     await approveMcpConnection(repoDir, identity.connectionId, 'Integration test read-only approval', 1);
     launcherCredential = await readMcpClientCredential(repoDir, identity);
     if (!launcherCredential) throw new Error('test MCP launcher credential was not enrolled');
@@ -79,6 +84,7 @@ describe('Stage 5: wrrntline mcp (stdio JSON-RPC)', () => {
 
   beforeEach(async () => {
     launcherCredential = undefined;
+    launcherCommand = undefined;
     repoDir = await makeTempRepo();
     configDir = await mkdtemp(path.join(tmpdir(), 'wrrntline-config-'));
     process.env.WRRNTLINE_CONFIG_DIR = configDir;
@@ -88,6 +94,7 @@ describe('Stage 5: wrrntline mcp (stdio JSON-RPC)', () => {
 
   afterEach(async () => {
     launcherCredential = undefined;
+    launcherCommand = undefined;
     if (previousConfig === undefined) delete process.env.WRRNTLINE_CONFIG_DIR;
     else process.env.WRRNTLINE_CONFIG_DIR = previousConfig;
     await Promise.all([rm(repoDir, { recursive: true, force: true }), rm(configDir, { recursive: true, force: true })]);
