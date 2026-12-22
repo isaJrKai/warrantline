@@ -828,6 +828,12 @@ connections
       const result = await enrollMcpClient(process.cwd(), connectionId, opts.reason);
       console.log('Credential enrolled and stored in the owner-only local Warrantline configuration directory.');
       console.log('  Credential fingerprint: ' + result.credentialFingerprint);
+      if (result.launcherPath) {
+        console.log('  MCP server command: ' + result.launcherPath);
+        console.log('Configure your MCP host to run this exact command with no arguments, using the repository as its working directory.');
+      } else {
+        console.log('No installed CLI launcher could be resolved from this process. Re-run enrollment through the installed wrrntline command.');
+      }
       console.log('The plaintext credential is never displayed or written to project files.');
     } catch (err) {
       console.error('ERROR connections enroll: ' + (err as Error).message);
