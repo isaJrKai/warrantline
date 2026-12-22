@@ -8,6 +8,7 @@ export interface CognitiveSnapshot {
   memoryCount: number;
   activeMemoryCount: number;
   supersededMemoryCount: number;
+  ingestedLedgerEventCount: number;
   memoryCounts: Record<CognitiveMemoryType, number>;
   latestEvent: Pick<CognitiveEvent, 'event_id' | 'occurred_at' | 'agent_id' | 'kind' | 'summary' | 'hash'> | null;
 }
@@ -42,6 +43,7 @@ export async function getCognitionSnapshot(repoRoot: string): Promise<CognitiveS
     memoryCount: memories.length,
     activeMemoryCount,
     supersededMemoryCount: memories.length - activeMemoryCount,
+    ingestedLedgerEventCount: events.filter(event => event.source_ledger_event_id !== undefined).length,
     memoryCounts,
     latestEvent: latest
       ? {
@@ -75,6 +77,7 @@ export function formatCognitionSnapshot(snapshot: CognitiveSnapshot): string {
     'event kinds: ' + eventKinds,
     'memories: ' + snapshot.activeMemoryCount + ' active / ' + snapshot.memoryCount + ' total (' + snapshot.supersededMemoryCount + ' superseded)',
     'memory types: ' + memories,
+    'governance observations ingested: ' + snapshot.ingestedLedgerEventCount,
   ];
 
   if (snapshot.latestEvent) {
