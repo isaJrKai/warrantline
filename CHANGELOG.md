@@ -1,5 +1,25 @@
 # Changelog
 
+## 1.9.0 — Mother System, Womb IR and signed AI lineage
+
+**Child identities:** Adds an event-sourced child registry with stable `CH-xxxx` identities, auditable lifecycle transitions, and capability evidence bound to accepted Warrantline tasks and exact commits.
+
+**Signed AI artifact lineage:** Adds separate per-artifact `agent_<uuid>` identities mapped to child records, Ed25519-signed canonical manifests, exact SHA-256 artifact binding, multi-parent ancestry, capability/expiry attenuation, explicit public-key trust, ledger-backed manifest registration, and append-only revocation. `doctor` validates lineage registration and revocation history.
+
+**Womb IR 0.1:** Adds language-neutral JSON child contracts for Python, TypeScript, JavaScript, Rust, Go and other implementations. The checker evaluates explicit preconditions, postconditions and invariants without evaluating untrusted expressions or executing child code.
+
+**Traceable verification:** Contract and implementation entrypoint SHA-256 hashes are registered in Warrantline's append-only ledger. Verification attempts bind input/output hashes, checker version, pass/fail verdicts and failed rule IDs. `doctor` detects invalid histories and changes to registered contract or entrypoint bytes.
+
+**Guarantee boundary:** This release provides signed provenance, bounded delegation and declarative JSON I/O contract checks. It does not yet provide authenticated runtime admission, process isolation, formal proofs, or model safety/alignment guarantees.
+
+**Child lineage:** Adds event-sourced child identities and lifecycle transitions, with capability records bound to accepted Warrantline tasks and their exact commits.
+
+**Womb IR 0.1:** Adds language-neutral JSON child contracts for Python, TypeScript, JavaScript, Rust, Go and other implementations. The checker evaluates explicit preconditions, postconditions and invariants without evaluating untrusted expressions or executing child code.
+
+**Traceable verification:** Contract and implementation entrypoint SHA-256 hashes are registered in Warrantline's append-only ledger. Verification attempts bind input/output hashes, checker version, pass/fail verdicts and failed rule IDs. `doctor` detects invalid histories and changes to registered contract or entrypoint bytes.
+
+**Guarantee boundary:** This release provides declarative JSON I/O contract checks and tamper detection, not formal proofs or sandboxed child execution. Resource budgets remain descriptive until the execution adapter enforces them.
+
 ## 1.8.1 — Warrantline rebrand
 
 Renamed the distributable package and executable to `wrrntline`, updated CLI and MCP product identity, and aligned repository/release documentation. Existing `.baton/` project data remains unchanged for backward compatibility.

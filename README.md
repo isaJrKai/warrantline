@@ -66,6 +66,7 @@ Warrantline never merges. Accept records the verdict; merge through your normal 
 | `wrrntline init` | Scaffold `project-memory/`, `.baton/policy.yml`, pointer blocks. `--rules-file <path>` also writes the pointer to `.cursorrules` etc. |
 | `wrrntline decide` / `decide accept\|reject` | Record architectural decisions with `areas` (globs) |
 | `wrrntline task new\|ready\|list\|show\|lint\|block\|unblock\|unlock` | Task lifecycle; `ready` locks with hash; `lint` shows check strength; `new --allow-protected` lets the task change test files |
+| `wrrntline child register/list/show/status/capability` | Experimental child identity, lifecycle and evidence-backed capability registry |
 | `wrrntline packet <T-id>` | Compile the worker brief under a token budget |
 | `wrrntline report check <path>` | Validate a closeout report against the real diff |
 | `wrrntline verify <T-id>` | Run all checks in a detached worktree; verdict table with check strength |
@@ -86,6 +87,22 @@ Warrantline never merges. Accept records the verdict; merge through your normal 
 | `wrrntline workers` | v1.3: worker reputation from report front matter + ledger outcomes (score = 10·accepted − 5·rejected − 1·verify_fails) |
 | `wrrntline mcp` | Local stdio MCP server with a fixed read-only inspection surface; it inherits the launching user's OS privileges and is not a sandbox |
 | `wrrntline upgrade / migrate` | Reserved for v2 (exits 4) |
+
+## Child registry (experimental)
+
+Warrantline can record computational child identities and lifecycle state in its existing append-only ledger. Child IDs are allocated as CH-0001, CH-0002, and so on. The registry is event-sourced: the ledger is the source of truth, not a second mutable status database.
+
+```bash
+wrrntline child register Scratch --kind procedural-learner --description "First computational child"
+wrrntline child list
+wrrntline child show CH-0001
+wrrntline child status CH-0001 active --reason "Initial nursery checks passed"
+wrrntline child status CH-0001 suspended --reason "Paused for inspection"
+```
+
+Lifecycle states are registered, active, suspended and terminal archived. Status changes require an operator reason and are checked against the previous state. See [the child registry design](docs/children-and-nursery.md).
+
+Capability records require an active child and an accepted Warrantline task; they retain the exact accepted commit as evidence. They do not automatically infer learning or prove general intelligence. The registry still does not execute child code, create a sandbox or define curricula.
 
 ## MCP server
 
@@ -277,6 +294,10 @@ The current hosted build supports browser-local request drafts and an operator-o
 
 The hosted interface does not ingest or publish a user's `.baton/` or `project-memory/` data. The CLI, signed event ledger and generated local dashboard remain the authoritative Warrantline product. See [workspace scope and security boundary](docs/workspace.md).
 
+## Womb IR contracts
+
+The Womb IR v0.1 contract checker is available in the CLI. It validates language-neutral JSON contracts, binds registered contracts and implementation entrypoints to SHA-256 hashes in the append-only ledger, checks supplied input/output artifacts, and records pass/fail evidence. See [Womb IR 0.1](docs/womb-ir.md) for the contract format and guarantee boundary. These checks are not formal proofs and do not execute child code.
+
 ## Development
 
 ```bash
@@ -297,3 +318,22 @@ Status: Stages 1–5 (Packets, Verify, Freshness, View, and Reach) are implement
 ## License
 
 MIT — see [LICENSE](LICENSE).
+
+## Signed AI artifact lineage
+
+The Mother System's `CH-xxxx` child identity is the stable ledger-governed identity. Each signed model or agent artifact gets a separate `agent_<uuid>` identity so one child can evolve through multiple artifacts without replacing its historical identity.
+
+```bash
+wrrntline child register Scratch --kind procedural-learner
+wrrntline child status CH-0001 active --reason "Nursery checks passed"
+wrrntline lineage keygen
+wrrntline lineage sign scratch-lineage-draft.json --artifact scratch-model.bin --out scratch-lineage.json
+wrrntline lineage verify scratch-lineage.json
+wrrntline lineage revoke agent_<uuid> --reason "Signing authority compromise confirmed"
+```
+
+Each signed manifest binds exact artifact bytes by SHA-256, explicit parents, delegated capabilities, a validity window, the Warrantline child ID and the exact `child_registered` ledger event. Registration and revocation are appended to the same tamper-evident ledger used by child and Womb lifecycle history. Parent artifacts must already be registered, unrevoked, active and within their grant window; a child cannot exceed any parent's capabilities or expiry.
+
+The lineage authority uses its own Ed25519 key, separate from the ledger-event key. Public keys must be trusted explicitly. Keep the private key outside the repository and never embed it in model weights or prompts.
+
+This provides signed provenance and ledger-governed revocation. It does **not** yet authenticate a running process, isolate model execution, or make a safety/alignment determination. See `docs/research/ai-lineage-protocol.md`.

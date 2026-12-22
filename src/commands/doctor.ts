@@ -17,6 +17,9 @@ import { readFileAtRef } from '../services/git.js';
 import { withLock } from '../io/lock.js';
 import type { LedgerEvent } from '../core/schemas.js';
 import { verifyLedgerSignatures } from '../io/ledger-signing.js';
+import { replayChildren } from '../core/children.js';
+import { replayLineageRegistrations } from '../core/lineage.js';
+import { replayWombContracts, checkRegisteredWombContractFiles } from '../core/womb.js';
 
 function parseFrontMatter(text: string): { frontMatter: Record<string, unknown>; body: string } | null {
   const m = text.match(/^---\n([\s\S]*?)\n---\n([\s\S]*)$/);
@@ -142,6 +145,51 @@ export async function doctor(repoRoot: string): Promise<{ findings: DoctorFindin
       level: 'warning',
       code: 'W_LEDGER_UNSIGNED_LEGACY',
       message: signatureReport.unsignedLegacyEvents + ' legacy event(s) before the first signature are hash-chained but not cryptographically signed',
+    });
+  }
+
+  // 2e. Child lifecycle is ledger-derived; impossible transitions are integrity errors.
+  try {
+    replayChildren(events);
+  } catch (err) {
+    findings.push({
+      level: 'error',
+      code: 'E_CHILD_LIFECYCLE',
+      message: 'child registry history is invalid: ' + (err as Error).message,
+      fix: 'Preserve the original ledger and reconcile the conflicting child lifecycle events; do not rewrite signed history.',
+    });
+  }
+
+  // Signed AI lineage manifests are anchored to child identities and immutable ledger history.
+  try {
+    replayLineageRegistrations(events);
+  } catch (err) {
+    findings.push({
+      level: 'error',
+      code: 'E_LINEAGE_HISTORY',
+      message: 'AI lineage history is invalid: ' + (err as Error).message,
+      fix: 'Preserve the original ledger and reconcile lineage registration/revocation events without rewriting signed history.',
+    });
+  }
+
+  // Womb contracts are append-only registrations bound to both contract and entrypoint bytes.
+  try {
+    const registrations = replayWombContracts(events);
+    const wombIssues = await checkRegisteredWombContractFiles(repoRoot, registrations);
+    for (const issue of wombIssues) {
+      findings.push({
+        level: 'error',
+        code: 'E_WOMB_CONTRACT_INTEGRITY',
+        message: issue,
+        fix: 'Registered contract and entrypoint snapshots are immutable. Restore the registered bytes or register a new contract version with new paths.',
+      });
+    }
+  } catch (err) {
+    findings.push({
+      level: 'error',
+      code: 'E_WOMB_CONTRACT_HISTORY',
+      message: 'Womb contract history is invalid: ' + (err as Error).message,
+      fix: 'Preserve the original ledger and reconcile the contract registration/verification events; do not rewrite accepted history.',
     });
   }
 
