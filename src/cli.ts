@@ -1358,6 +1358,7 @@ lineage.command('sign <draft-file>')
     try {
       const repoRoot = process.cwd();
       await assertOnBaseBranch(repoRoot, 'main', { allowBranch: opts.allowBranch });
+      await withLock(repoRoot, async () => {
       const { events, malformed } = await readLedger(repoRoot);
       if (malformed.length > 0) throw new Error('ledger contains malformed entries; run wrrntline doctor first');
       const childRecords = await listChildren(repoRoot);
@@ -1470,6 +1471,7 @@ lineage.command('sign <draft-file>')
       console.log('  Ledger event: child registration ' + manifest.creation_event_id + ' + lineage registration');
       console.log('  File: ' + outputPath);
       console.log('  This is provenance and bounded delegation, not runtime admission or a safety verdict.');
+      });
     } catch (err) {
       if (outputWritten && outputPath) await rm(outputPath, { force: true }).catch(() => undefined);
       console.error('ERROR lineage sign: ' + (err as Error).message);
@@ -1542,6 +1544,7 @@ lineage.command('revoke <agent-id>')
     try {
       const repoRoot = process.cwd();
       await assertOnBaseBranch(repoRoot, 'main', { allowBranch: opts.allowBranch });
+      await withLock(repoRoot, async () => {
       const { events, malformed } = await readLedger(repoRoot);
       if (malformed.length > 0) throw new Error('ledger contains malformed entries; run wrrntline doctor');
       const records = replayLineageRegistrations(events);
@@ -1563,6 +1566,7 @@ lineage.command('revoke <agent-id>')
       console.log('Lineage manifest revoked in the append-only Warrantline ledger: ' + agentId);
       console.log('  Child identity: ' + record.childId);
       console.log('  Reason: ' + reason);
+      });
     } catch (err) {
       console.error('ERROR lineage revoke: ' + (err as Error).message);
       process.exit(1);
