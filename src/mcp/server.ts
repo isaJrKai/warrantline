@@ -553,7 +553,6 @@ export async function runMcpServer(repoRoot: string): Promise<void> {
     return outputQueue;
   };
   let clientIdentity: McpClientIdentity | null = null;
-  const loggedDenials = new Set<string>();
 
   const maybeExit = () => {
     if (closed && pending === 0 && !exitScheduled) {
@@ -594,15 +593,12 @@ export async function runMcpServer(repoRoot: string): Promise<void> {
       process.stderr.write(`[Warrantline] denied MCP ${method}: no registered client identity\n`);
       return;
     }
-    // A client can vary arbitrary tool names; do not let unique denied names
-    // turn the signed ledger into an unbounded write-amplification target.
-    const key = `${clientIdentity.connectionId}:${method}:${reason}`;
-    if (loggedDenials.has(key)) return;
-    loggedDenials.add(key);
+    // The observation cache itself enforces the 30-second refresh window.
+    // Avoid permanent session dedupe so later denials can refresh and failed writes can retry.
     try {
       await recordMcpClientDenied(repoRoot, clientIdentity, method, reason, toolName);
     } catch (err) {
-      process.stderr.write(`[Warrantline] MCP denial audit failed: ${(err as Error).message}\n`);
+      process.stderr.write(`[Warrantline] MCP denial audit failed: ${(err as Error).message}\\n`);
     }
   };
 
