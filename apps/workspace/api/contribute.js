@@ -7,6 +7,20 @@ import {
 
 export const config = { maxDuration: 60 };
 
+const SENSITIVE_INPUT_PATTERNS = [
+  /-----BEGIN (?:RSA |EC |OPENSSH |DSA )?PRIVATE KEY-----/i,
+  /\bsk-[A-Za-z0-9_-]{20,}\b/,
+  /\b(?:ghp|github_pat)_[A-Za-z0-9_]{20,}\b/,
+  /\bAKIA[0-9A-Z]{16}\b/,
+  /\bBearer\s+[A-Za-z0-9._~+/=-]{20,}/i,
+  /\b(?:postgres(?:ql)?|mysql|mongodb(?:\+srv)?):\/\/[^:\s]+:[^@\s]+@/i,
+  /\b(?:api[_-]?key|password|passwd|client[_-]?secret)\s*[:=]\s*["']?[A-Za-z0-9_./+=-]{12,}/i
+];
+
+export function containsLikelySecret(value) {
+  return SENSITIVE_INPUT_PATTERNS.some((pattern) => pattern.test(value));
+}
+
 function boundedText(value, max, label, required = false) {
   if (typeof value !== "string") {
     if (required) throw new Error(label + " is required.");
@@ -71,6 +85,9 @@ export default async function handler(req, res) {
     if (!channel) throw new Error("Choose a valid cognitive channel.");
     const goal = boundedText(body.goal, 2500, "Goal", true);
     const context = boundedText(body.context, 12000, "Context");
+    if (containsLikelySecret(goal) || containsLikelySecret(context)) {
+      throw new Error("The goal or context appears to contain a credential or private key. Remove it before sending this request to an AI provider.");
+    }
     const evidenceRefs = Array.isArray(body.evidenceRefs)
       ? body.evidenceRefs.slice(0, 20).map((item) => boundedText(String(item), 300, "Evidence reference")).filter(Boolean)
       : [];
