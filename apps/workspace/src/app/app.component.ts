@@ -307,14 +307,13 @@ export class AppComponent {
   }
 
   private async apiRequest(path: string, init: RequestInit = {}): Promise<Record<string, unknown>> {
+    const headers = new Headers(init.headers);
+    if (init.body && !headers.has('content-type')) headers.set('content-type', 'application/json');
     const response = await fetch(path, {
       ...init,
       cache: 'no-store',
       credentials: 'same-origin',
-      headers: {
-        ...(init.headers ?? {}),
-        ...(init.body ? { 'content-type': 'application/json' } : {}),
-      },
+      headers,
     });
     const body = await response.json().catch(() => ({})) as Record<string, unknown>;
     if (response.status === 401) {
