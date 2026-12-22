@@ -664,7 +664,7 @@ export async function recordMcpClientDenied(
   await withLock(repoRoot, () => recordMcpDenialUnlocked(repoRoot, identity, method, reason, toolName));
 }
 
-type AdmissionDecision = { allowed: boolean; status: ConnectionStatus | 'BLOCKED'; reason: string };
+type AdmissionDecision = { allowed: boolean; status: ConnectionStatus | 'BLOCKED'; reason: string; approvedUntil?: string };
 
 async function mcpClientAdmissionUnlocked(
   repoRoot: string,
@@ -695,7 +695,12 @@ async function mcpClientAdmissionUnlocked(
   if (row.status !== 'APPROVED' || !row.approvedUntil) {
     return { allowed: false, status: row.status, reason: row.reason ?? `connection state is ${row.status}` };
   }
-  return { allowed: true, status: 'APPROVED', reason: 'signed, unexpired mcp.read-only approval and enrolled credential verified' };
+  return {
+    allowed: true,
+    status: 'APPROVED',
+    reason: 'signed, unexpired mcp.read-only approval and enrolled credential verified',
+    approvedUntil: row.approvedUntil,
+  };
 }
 
 export async function mcpClientAdmission(
@@ -721,6 +726,14 @@ export async function withMcpClientAdmission<T>(
   return withLock(repoRoot, async () => {
     const decision = await mcpClientAdmissionUnlocked(repoRoot, identity, bearerToken);
     if (!decision.allowed) return { allowed: false, decision };
+    // Ledger signature verification can take time. Expiry must still be valid
+    // at the exact point the protected operation is about to start.
+    if (!decision.approvedUntil || Date.parse(decision.approvedUntil) <= Date.now()) {
+      return {
+        allowed: false,
+        decision: { allowed: false, status: 'EXPIRED', reason: 'read-only approval expired before the protected operation started' },
+      };
+    }
     return { allowed: true, value: await action() };
   });
 }
@@ -744,9 +757,9 @@ export async function enrollMcpClient(
     if (row.credentialFingerprint && row.status !== 'REVOKED') {
       throw new Error('client already has an enrolled credential; revoke it before re-enrolling');
     }
-    // Remove the unverified cache slot before appending the signed identity. If this
-    // cache update fails, no credential or ledger event has been written.
-    await removeMcpObservationUnlocked(repoRoot, row.connectionId);
+    // Keep the unverified observation until the signed identity and credential
+    // records are durable. If enrollment fails before then, the client remains
+    // visible for a safe retry and no partial authority is granted.
     const token = randomBytes(32).toString('base64url');
     const credentialFingerprint = sha256Sync(token);
     const signedEvents = await checkedLedger(repoRoot);
@@ -783,6 +796,14 @@ export async function enrollMcpClient(
     } catch (error) {
       await removeMcpClientCredential(repoRoot, row.connectionId).catch(() => undefined);
       throw error;
+    }
+    // The signed enrollment is already durable. Cache cleanup is best-effort:
+    // a stale discovery record cannot grant authority and must not turn a
+    // successful enrollment into an ambiguous failure.
+    try {
+      await removeMcpObservationUnlocked(repoRoot, row.connectionId);
+    } catch (error) {
+      process.stderr.write('[Warrantline] enrolled MCP client but could not clean its observation cache: ' + String((error as Error).message) + '\n');
     }
     return { credentialFingerprint, ...(launcherPath ? { launcherPath } : {}) };
   });
@@ -835,6 +856,9 @@ export async function revokeMcpConnection(repoRoot: string, connectionId: string
     if (inventory.integrityIssues.length > 0) throw new Error(`cannot revoke while ledger integrity is in doubt: ${inventory.integrityIssues[0]}`);
     const row = inventory.rows.find(r => r.connectionId === connectionId);
     if (!row) throw new Error(`unknown MCP connection: ${connectionId}`);
+    if (!row.credentialFingerprint || row.status === 'UNVERIFIED') {
+      throw new Error('only a signed, credential-enrolled MCP client can be revoked; unverified cache observations are not authority');
+    }
     await appendConnectionEventUnlocked(repoRoot, {
       type: 'connection_revoked',
       connection_id: row.connectionId,
