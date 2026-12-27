@@ -1,0 +1,14 @@
+{
+  "schema_version": 1,
+  "packet_id": "INV-DEMO-0001",
+  "issued_at": "2026-12-27T07:00:00.000Z",
+  "subject": { "sku": "DEMO-RICE-5KG", "reservation_id": "RSV-DEMO-1042", "idempotency_key": "reserve:RSV-DEMO-1042", "expected_quantity_before": 10, "expected_quantity_after": 9 },
+  "system_of_record": {
+    "reservation": { "reservation_id": "RSV-DEMO-1042", "sku": "DEMO-RICE-5KG", "idempotency_key": "reserve:RSV-DEMO-1042", "status": "reserved" },
+    "movements": [{ "movement_id": "MOV-DEMO-9001", "reservation_id": "RSV-DEMO-1042", "sku": "DEMO-RICE-5KG", "idempotency_key": "reserve:RSV-DEMO-1042", "quantity_delta": -1, "quantity_before": 10, "quantity_after": 9, "committed": true }],
+    "snapshots": [
+      { "snapshot_id": "SNAP-DEMO-010", "sku": "DEMO-RICE-5KG", "quantity": 10, "source": "inventory_projection" },
+      { "snapshot_id": "SNAP-DEMO-011", "sku": "DEMO-RICE-5KG", "quantity": 9, "source": "inventory_projection" }
+    ]
+  }
+}
