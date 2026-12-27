@@ -8,7 +8,7 @@ export interface InventoryEvidencePacket {
   system_of_record: {
     reservation: { reservation_id: string; sku: string; idempotency_key: string; status: 'reserved' | 'cancelled' } | null;
     movements: Array<{ movement_id: string; reservation_id: string; sku: string; idempotency_key: string; quantity_delta: number; quantity_before: number; quantity_after: number; committed: boolean }>;
-    snapshots: Array<{ snapshot_id: string; sku: string; quantity: number; source: 'inventory_projection' }>;
+    snapshots: Array<{ snapshot_id: string; observed_at: string; sku: string; quantity: number; source: 'inventory_projection' }>;
   };
 }
 export interface EvidenceCheck { id: string; result: 'pass' | 'fail' | 'skip'; reason: string }
@@ -38,7 +38,7 @@ export function evaluateEvidence(packet: InventoryEvidencePacket): InventoryVerd
     checks.push(matches
       ? { id: 'single_stock_movement', result: 'pass', reason: 'Exactly one committed movement records the expected one-unit decrement.' }
       : { id: 'single_stock_movement', result: 'fail', reason: 'The movement is uncommitted or does not match the expected operation.' });
-    const finalSnapshot = records.snapshots.filter(s => s.sku === subject.sku).sort((a, b) => a.snapshot_id.localeCompare(b.snapshot_id)).at(-1);
+    const finalSnapshot = records.snapshots.filter(s => s.sku === subject.sku).sort((a, b) => a.observed_at.localeCompare(b.observed_at)).at(-1);
     if (!finalSnapshot) checks.push({ id: 'quantity_reconciles', result: 'skip', reason: 'No authoritative final inventory snapshot is available.' });
     else checks.push(finalSnapshot.quantity === subject.expected_quantity_after && movement.quantity_after === finalSnapshot.quantity
       ? { id: 'quantity_reconciles', result: 'pass', reason: 'Final inventory snapshot agrees with the committed movement.' }
