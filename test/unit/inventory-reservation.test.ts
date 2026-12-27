@@ -33,7 +33,7 @@ describe('synthetic inventory reservation evidence', () => {
     const evidence = packet(); evidence.system_of_record.snapshots[1]!.quantity = 8;
     expect(evaluateEvidence(evidence).verdict).toBe('has_failures');
   });
-  it('replays deterministically for an independent second reviewer', () => {
+  it('selects the latest snapshot by observation time, not array order', () => {\n    const evidence = packet();\n    evidence.system_of_record.snapshots.reverse();\n    expect(evaluateEvidence(evidence).verdict).toBe('all_pass');\n  });\n  it('replays deterministically for an independent second reviewer', () => {
     const evidence = packet();
     expect(evaluateEvidence(structuredClone(evidence))).toEqual(evaluateEvidence(evidence));
   });
